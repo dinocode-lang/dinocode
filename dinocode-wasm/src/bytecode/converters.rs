@@ -37,10 +37,10 @@ use dinocode_core::{
         },
         dinoref::DinoRef,
         UserFunction,
+        Bytecode,
     },
     memory::MemoryManager,
 };
-use dinocode::compiler::parser::types::Bytecode;
 
 impl ConstantInfo {
     pub fn from_dinoref(index: u32, dino_ref: &DinoRef, memory: &mut MemoryManager) -> Self {
@@ -139,7 +139,7 @@ impl InstructionInfo {
                 s.push_str(&operand.to_string());
                 s
             }
-            CALL => {
+            CALL | CALL_METHOD => {
                 s.push_str("argc: ");
                 s.push_str(&operand.to_string());
                 s

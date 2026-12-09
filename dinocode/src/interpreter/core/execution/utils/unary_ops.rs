@@ -9,7 +9,7 @@
 //  License:    Apache License 2.0 (See 'LICENSE' file for full terms)
 // ═══════════════════════════════════════════════════════════
 
-use crate::{
+use dinocode_core::{
     memory::MemoryManager,
     types::{DinoRef, value_type},
     errors::{Result, RuntimeError},

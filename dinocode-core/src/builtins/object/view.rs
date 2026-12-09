@@ -407,8 +407,6 @@ impl ObjectView {
     }
 
     pub fn call(&self, args_start: usize, args_count: usize, runtime: &mut Runtime) -> Result<DinoRef> {
-        let args_start = args_start - 1;
-        let args_count = args_count + 1;
         let (symbol, result) = if self.is_class {
             let raw_ref = self.as_class_ref();
             let instance = ObjectView::new_from_slice(raw_ref, &[], PROP_NORMAL, &mut runtime.memory)?;
@@ -418,7 +416,28 @@ impl ObjectView {
         } else {
             (Symbol::CALL, DinoRef::NONE)
         };
+        
+        if let Ok(method_ref) = self.get(symbol, &mut runtime.memory) {
+            let method = method_ref.as_function_unchecked();
+            method.call(args_start, args_count, runtime)
+        } else {
+            runtime.memory.stack.move_sp(args_start - 1);
+            unsafe { runtime.memory.stack.push_unchecked(result); }
+            Ok(result)
+        }
+    }
 
+    pub fn virtual_call(&self, args_start: usize, args_count: usize, runtime: &mut Runtime) -> Result<DinoRef> {
+        let (symbol, result) = if self.is_class {
+            let raw_ref = self.as_class_ref();
+            let instance = ObjectView::new_from_slice(raw_ref, &[], PROP_NORMAL, &mut runtime.memory)?;
+            let instance_ref = instance.as_ref();
+            unsafe { runtime.memory.stack.set_unchecked(args_start, instance_ref); }
+            (Symbol::NEW, instance_ref)
+        } else {
+            (Symbol::CALL, DinoRef::NONE)
+        };
+        
         if let Ok(method_ref) = self.get(symbol, &mut runtime.memory) {
             let method = method_ref.as_function_unchecked();
             method.virtual_call(args_start, args_count, runtime)

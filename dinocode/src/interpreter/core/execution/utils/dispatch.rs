@@ -93,10 +93,40 @@ pub fn call(runtime: &mut Runtime, args_start: usize, args_count: usize) -> Resu
         }
         value_type::OBJECT => {
             let object = callee.as_object_unchecked();
-            object.call(args_start, args_count, runtime)?;
+            object.virtual_call(args_start - 1, args_count + 1, runtime)?;
         }
         _ => Err(RuntimeError::CallNotFunction(callee.type_name()))?,
     }
 
     Ok(())
 }
+
+pub fn call_method(runtime: &mut Runtime, args_start: usize, args_count: usize) -> Result<()> {
+    let key_pos = args_start - 1;
+    let obj_pos = args_start - 2;
+    let key = unsafe { runtime.memory.stack.get_unchecked(key_pos) };
+    let obj = unsafe { runtime.memory.stack.get_unchecked(obj_pos) };
+    
+    let object = as_object(obj, &mut runtime.memory)?;
+    let method = object.get(key, &mut runtime.memory)?;
+    
+    unsafe {
+        runtime.memory.stack.set_unchecked(key_pos, obj);
+        runtime.memory.stack.set_unchecked(obj_pos, method);
+    }
+
+    match method.decode_type() {
+        value_type::FUNCTION => {
+            let func = method.as_function_unchecked();
+            func.call(args_start - 1, args_count + 1, runtime)?;
+        }
+        value_type::OBJECT => {
+            let object = method.as_object_unchecked();
+            object.call(args_start - 1, args_count + 1, runtime)?;
+        }
+        _ => Err(RuntimeError::CallNotFunction(method.type_name()))?,
+    }
+    
+    Ok(())
+}
+
