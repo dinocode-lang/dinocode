@@ -63,8 +63,11 @@ impl Parser {
             ctx.allow_main = false;
         }
         
-        let final_args = if is_method { args + 1 } else { args };
-        ctx.emit(Instruction::new_raw(opcode::CALL, final_args as u32).0, None);
+        if is_method {
+            ctx.emit(Instruction::new_raw(opcode::CALL_METHOD, args as u32).0, None);
+        } else {
+            ctx.emit(Instruction::new_raw(opcode::CALL, args as u32).0, None);
+        }
         Ok(())
     }
     

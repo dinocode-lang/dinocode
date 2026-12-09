@@ -105,7 +105,6 @@ impl Parser {
         token: &Token,
         tokens: &[Token],
         i: usize,
-        depth: u32,
         main: bool,
         counter: &mut Counter,
         ctx: &mut ParserContext
@@ -159,21 +158,15 @@ impl Parser {
                 } else {
                     ctx.func_frames.push(FuncFrame {
                         name: Some(identifier.to_string()),
-                        depth: if is_explicit_call { depth + 1 } else { depth }, 
-                        output_len: ctx.instructions.len() + 1, // +1 for the function reference
+                        depth: if is_explicit_call { ctx.depth + 1 } else { ctx.depth },
+                        output_len: if is_object_access { ctx.instructions.len() } else { ctx.instructions.len() + 1 }, // +1 for the function reference
                         is_method: is_object_access, 
                         is_dollar: is_dollar,
                         is_explicit_call: is_explicit_call
                     });
                 }
 
-                if is_object_access {
-                    if is_call {
-                        ctx.emit(Instruction::simple_raw(opcode::GET_METHOD).0, Some(token));
-                    } else {
-                        ctx.emit(Instruction::simple_raw(if is_last { opcode::GET_MEMBER_BOUND } else { opcode::GET_MEMBER }).0, Some(token));
-                    }
-                } else {
+                if !is_object_access {
                     Self::load_function(ctx, &identifier, token)?;
                 }
                 
@@ -190,7 +183,7 @@ impl Parser {
                 if is_dollar_start {
                     ctx.func_frames.push(FuncFrame {
                         name: Some(identifier.to_string()),
-                        depth: depth, 
+                        depth: ctx.depth,
                         output_len: ctx.instructions.len(), 
                         is_method: false, 
                         is_dollar: true,

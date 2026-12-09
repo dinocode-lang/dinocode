@@ -15,6 +15,7 @@ use dinocode_core::{
         Instruction,
     },
     utils::source_map::SourceMap,
+    types::Bytecode,
 };
 use crate::{
     shared::{
@@ -35,7 +36,6 @@ use crate::{
         },
         types::{
             ParserContext,
-            Bytecode,
             frames::{
                 CondFrame,
                 ArrayFrame,
@@ -58,7 +58,6 @@ impl Parser {
 
     pub fn compile(tokens: &[Token], source: &str) -> Result<(Bytecode, SourceMap), ParseError> {
         let mut counter = Counter::new();
-        let mut depth: u32 = 0;
         let mut main = true;
         let mut i = 0;
         let tokens_len = tokens.len();
@@ -115,7 +114,7 @@ impl Parser {
                 }
 
                 TT::Identifier => {
-                    if ctx.is_object_depth(depth) && counter.is_even() {
+                    if ctx.is_object_depth() && counter.is_even() {
                         let identifier = token.value.as_identifier().ok_or_else(|| ParseError::from_token(
                             ParseErrorType::MissingTokenValue,
                             token
@@ -123,16 +122,16 @@ impl Parser {
                         let const_idx = ctx.value_pool.get_or_create_key(&identifier, token.is_backtick, &mut ctx.memory_manager);
                         ctx.emit(Instruction::new_raw(opcode::LOAD_CONST, const_idx).0, Some(token));
                     } else {
-                        Self::resolve_identifier(token, tokens, i, depth, main, &mut counter, &mut ctx)?;
+                        Self::resolve_identifier(token, tokens, i, main, &mut counter, &mut ctx)?;
                     }
                 }
 
                 TT::DollarCall => {
-                    Self::resolve_identifier(token, tokens, i, depth, main, &mut counter, &mut ctx)?;
+                    Self::resolve_identifier(token, tokens, i, main, &mut counter, &mut ctx)?;
                 }
 
                 TT::DotAccess => {
-                    Self::resolve_identifier(token, tokens, i, depth, main, &mut counter, &mut ctx)?;
+                    Self::resolve_identifier(token, tokens, i, main, &mut counter, &mut ctx)?;
                 }
 
                 TT::Comma => {
@@ -141,26 +140,26 @@ impl Parser {
                 }
 
                 TT::Op(op) => {
-                    Self::resolve_operator(op, token, &tokens, &mut i, depth, &mut counter, &mut ctx, source)?;
+                    Self::resolve_operator(op, token, &tokens, &mut i, &mut counter, &mut ctx, source)?;
                 }
 
                 TT::LParen => {
                     counter.push(0);
-                    depth += 1;
+                    ctx.depth += 1;
                     ctx.op_stack.push(token.clone());
-                    if !ctx.is_call_depth(depth) {
+                    if !ctx.is_call_depth() {
                         let is_dynamic_call = Self::is_continuous(i, &tokens);
                         if is_dynamic_call {
                             ctx.func_frames.push(FuncFrame {
                                 name: None,
-                                depth: depth, 
+                                depth: ctx.depth,
                                 output_len: ctx.instructions.len(),
-                                is_method: false, 
+                                is_method: false,
                                 is_dollar: false,
                                 is_explicit_call: true
                             });
                         } else {
-                            ctx.group_frames.push(GroupFrame { depth, output_len: ctx.instructions.len() });
+                            ctx.group_frames.push(GroupFrame { depth: ctx.depth, output_len: ctx.instructions.len() });
                         }
                     }
                 }
@@ -168,10 +167,10 @@ impl Parser {
                 TT::RParen => {
                     let count = counter.pop();
                     Self::pop_until_delim(&mut ctx, TT::LParen, token)?;
-                    if let Some(f) = ctx.call_with_depth(depth) {
+                    if let Some(f) = ctx.call_with_depth() {
                         let args = if !f.is_dollar && ctx.instructions.len() > f.output_len { count + 1 } else { count };
                         Self::create_function_call(&mut ctx, args, f.is_method)?;
-                    } else if let Some(frame) = ctx.group_with_depth(depth) {
+                    } else if let Some(frame) = ctx.group_with_depth() {
                         if ctx.instructions.len() == frame.output_len {
                             return Err(ParseError::from_token(
                                 ParseErrorType::ExpectedExpression("()"),
@@ -180,19 +179,19 @@ impl Parser {
                         }
                     }
 
-                    depth -= 1;
+                    ctx.depth -= 1;
                 }
 
                 TT::LBraceExpr => {
                     counter.push(0);
-                    depth += 1;
+                    ctx.depth += 1;
                     ctx.op_stack.push(token.clone());
-                    ctx.group_frames.push(GroupFrame { depth, output_len: ctx.instructions.len() });
+                    ctx.group_frames.push(GroupFrame { depth: ctx.depth, output_len: ctx.instructions.len() });
                 }
 
                 TT::RBraceExpr => {
                     counter.pop();
-                    if let Some(frame) = ctx.group_with_depth(depth) {
+                    if let Some(frame) = ctx.group_with_depth() {
                         if ctx.instructions.len() == frame.output_len {
                             return Err(ParseError::from_token(
                                 ParseErrorType::ExpectedExpression("${}"),
@@ -201,20 +200,20 @@ impl Parser {
                         }
                     }
                     Self::pop_until_delim(&mut ctx, TT::LBraceExpr, token)?;
-                    depth -= 1;
+                    ctx.depth -= 1;
                 }
 
                 TT::LBracket => {
                     ctx.op_stack.push(token.clone());
                     counter.push(0);
-                    depth += 1;
+                    ctx.depth += 1;
                     let create = !Self::is_continuous(i, &tokens);
-                    ctx.array_frames.push(ArrayFrame { depth, output_len: ctx.instructions.len(), create });
+                    ctx.array_frames.push(ArrayFrame { depth: ctx.depth, output_len: ctx.instructions.len(), create });
                 }
 
                 TT::RBracket => {
                     Self::pop_until_delim(&mut ctx, TT::LBracket, token)?;
-                    if let Some(a) = ctx.array_with_depth(depth) {
+                    if let Some(a) = ctx.array_with_depth() {
                         let count = counter.pop() + if ctx.instructions.len() > a.output_len { 1 } else { 0 };
                         if a.create {
                             ctx.emit(Instruction::new_raw(opcode::MAKE_ARRAY, count as u32).0, Some(token));
@@ -225,26 +224,26 @@ impl Parser {
                             }
                         }
                     }
-                    depth -= 1;
+                    ctx.depth -= 1;
                 }
                 
                 TT::LBrace => {
                     ctx.op_stack.push(token.clone());
                     counter.push(0);
-                    depth += 1;
+                    ctx.depth += 1;
                     let create = !Self::is_continuous(i, &tokens);
-                    ctx.object_frames.push(ObjectFrame { depth, output_len: ctx.instructions.len(), create });
+                    ctx.object_frames.push(ObjectFrame { depth: ctx.depth, output_len: ctx.instructions.len(), create });
                 }
 
                 TT::RBrace => {
                     Self::pop_until_delim(&mut ctx, TT::LBrace, token)?;
-                    if let Some(o) = ctx.object_with_depth(depth) {
+                    if let Some(o) = ctx.object_with_depth() {
                         let count = counter.pop() + if ctx.instructions.len() > o.output_len { 1 } else { 0 };
                         if o.create {
                             ctx.emit(Instruction::new_raw(opcode::MAKE_OBJECT, count as u32).0, Some(token));
                         }
                     }
-                    depth -= 1;
+                    ctx.depth -= 1;
                 }
 
                 TT::LString => {
@@ -255,7 +254,7 @@ impl Parser {
                     } else {
                         ctx.op_stack.push(token.clone());
                         counter.push(0);
-                        depth += 1;
+                        ctx.depth += 1;
                     }
                 }
                 TT::RString => {
@@ -264,7 +263,7 @@ impl Parser {
                     if count >= 1 {
                         ctx.emit(Instruction::new_raw(opcode::STR_BUILD, count as u32 + 1).0, Some(token));
                     }
-                    depth -= 1;
+                    ctx.depth -= 1;
                 }
 
                 TT::If | TT::Elif | TT::Else => {
@@ -415,8 +414,17 @@ impl Parser {
                         .and_then(|t| t.value.as_identifier())
                         .ok_or_else(|| ParseError::from_token(ParseErrorType::ExpectedIdentifier("class name"), token))?;
 
-
                     ctx.value_pool.get_or_create_var_name(&class_name);
+
+                    let is_nested = ctx.is_class_depth();
+                    
+                    if is_nested {
+                        let const_idx = ctx.value_pool.get_or_create_key(&class_name, true, &mut ctx.memory_manager);
+                        ctx.emit(Instruction::new_raw(opcode::LOAD_CONST, const_idx).0, Some(token));
+                        if let Some(parent_cf) = ctx.class_frames.last_mut() {
+                            parent_cf.count += 1;
+                        }
+                    }
 
                     let parent_info = match (tokens.get(i + 2), tokens.get(i + 3)) {
                         (Some(comma_token), Some(parent_token)) 
@@ -440,21 +448,20 @@ impl Parser {
                         name: class_name,
                         start_ip: ctx.instructions.len(),
                         end_ip: 0,
-                        initial_depth: depth,
-                        method_count: 0,
+                        initial_depth: ctx.depth,
+                        count: 0,
                     });
                 }
 
                 TT::Function => {
-                    let is_method = ctx.class_frames.last()
-                        .map_or(false, |frame| depth == frame.initial_depth + 1);
+                    let is_method = ctx.is_class_depth();
 
                     let func_name = tokens.get(i + 1)
                         .and_then(|t| t.value.as_identifier())
                         .ok_or_else(|| ParseError::from_token(ParseErrorType::ExpectedIdentifier("function name"), token))?;
 
                     let is_main = func_name == "main";
-                    let is_global = depth == 0;
+                    let is_global = ctx.depth == 0;
                     
                     let function_id = ctx.value_pool.register_function_placeholder(is_main);
                     ctx.value_pool.get_or_create_function(function_id);
@@ -495,7 +502,7 @@ impl Parser {
                         end_ip: 0,
                         param_count,
                         return_count: 1,
-                        initial_depth: depth,
+                        initial_depth: ctx.depth,
                         function_id,
                         is_global,
                         is_method,
@@ -504,7 +511,7 @@ impl Parser {
 
                 TT::Indent => {
                     main = true;
-                    depth += 1;
+                    ctx.depth += 1;
                     Self::pop_to_delim(&mut ctx, |t| matches!(t, TT::If | TT::Elif | TT::Else | TT::While | TT::For | TT::Function | TT::Is | TT::IsMatch | TT::In | TT::InMatch))?;
                     if let Some(top) = ctx.op_stack.pop() {
                         let typ = top.typ;
@@ -667,7 +674,7 @@ impl Parser {
 
                 TT::Dedent => {
                     main = true;
-                    depth -= 1;
+                    ctx.depth -= 1;
                     
                     let (is_loop, loop_start, cond_jump, temp_vars_to_cleanup) = ctx.cond_frames.last()
                         .filter(|f| f.current_type == TT::While || f.current_type == TT::For)
@@ -705,7 +712,7 @@ impl Parser {
 
                     // Check if this is a function dedent
                     let (is_func_dedent, is_method) = ctx.function_def_frames.last()
-                        .map(|f| (depth == f.initial_depth, f.is_method))
+                        .map(|f| (ctx.depth == f.initial_depth, f.is_method))
                         .unwrap_or((false, false));
                     
                     if is_func_dedent {
@@ -738,9 +745,9 @@ impl Parser {
                         ctx.value_pool.pop_scope();
                         
                         let in_class = ctx.class_frames.last_mut()
-                            .filter(|cf| depth == cf.initial_depth + 1)
+                            .filter(|cf| ctx.depth == cf.initial_depth + 1)
                             .map(|cf| {
-                                cf.method_count += 1;
+                                cf.count += 1;
                                 true
                             })
                             .unwrap_or(false);
@@ -769,15 +776,23 @@ impl Parser {
                     }
 
                     // Check if this is a class dedent
-                    if let Some(cf) = ctx.class_frames.last_mut().filter(|cf| depth == cf.initial_depth) {
-                        let (m_count, c_name) = (cf.method_count, cf.name.clone());
+                    if let Some(cf) = ctx.class_frames.last_mut().filter(|cf| ctx.depth == cf.initial_depth) {
+                        let (count, c_name) = (cf.count, cf.name.clone());
                         cf.end_ip = ctx.instructions.len();
-                        ctx.emit(Instruction::new_raw(opcode::MAKE_CLASS, m_count).0, Some(token));
+                        ctx.emit(Instruction::new_raw(opcode::MAKE_CLASS, count).0, Some(token));
                         
-                        ctx.value_pool.get_or_create_var_name(&c_name);
-                        if let Some((op, idx)) = ctx.value_pool.get_var_assign_opcode(&c_name) {
-                            ctx.emit(Instruction::new_raw(op, idx).0, Some(token));
-                            ctx.emit(Instruction::simple_raw(opcode::POP).0, Some(token));
+                        let is_nested = if let Some(parent_frame) = ctx.class_frames.get(ctx.class_frames.len() - 2) {
+                            ctx.depth - 1 == parent_frame.initial_depth
+                        } else {
+                            false
+                        };
+                        
+                        if !is_nested {
+                            ctx.value_pool.get_or_create_var_name(&c_name);
+                            if let Some((op, idx)) = ctx.value_pool.get_var_assign_opcode(&c_name) {
+                                ctx.emit(Instruction::new_raw(op, idx).0, Some(token));
+                                ctx.emit(Instruction::simple_raw(opcode::POP).0, Some(token));
+                            }
                         }
                         
                         ctx.class_frames.pop();
@@ -856,7 +871,7 @@ impl Parser {
                             let error_type = Parser::get_delimiter_error_message(top.typ);
                             return Err(ParseError::from_token(error_type, &top)); 
                         }
-                    } else if let Some(f) = ctx.call_with_depth(depth) {
+                    } else if let Some(f) = ctx.call_with_depth() {
                         let args = counter.pop();
                         let is_method = f.is_method;
                         Self::create_function_call(&mut ctx, args, is_method)?;

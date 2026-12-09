@@ -15,5 +15,5 @@ pub struct ClassFrame {
     pub start_ip: usize,
     pub end_ip: usize,
     pub initial_depth: u32,
-    pub method_count: u32,
+    pub count: u32,
 }

@@ -250,13 +250,12 @@ impl Parser {
 
     fn handle_logic_operator(
         token: &Token,
-        depth: u32,
         ctx: &mut ParserContext,
         jump_opcode: u8,
     ) -> Result<(), ParseError> {
-        if !ctx.is_logic_depth(depth) {
+        if !ctx.is_logic_depth() {
             ctx.logic_frames.push(LogicFrame {
-                depth,
+                depth: ctx.depth,
                 jumps: Vec::new(),
                 count: 1,
             });
@@ -281,18 +280,16 @@ impl Parser {
 
     pub fn handle_and_operator(
         token: &Token,
-        depth: u32,
         ctx: &mut ParserContext,
     ) -> Result<(), ParseError> {
-        Self::handle_logic_operator(token, depth, ctx, opcode::JUMP_IF_NOT)
+        Self::handle_logic_operator(token, ctx, opcode::JUMP_IF_NOT)
     }
 
     pub fn handle_or_operator(
         token: &Token,
-        depth: u32,
         ctx: &mut ParserContext,
     ) -> Result<(), ParseError> {
-        Self::handle_logic_operator(token, depth, ctx, opcode::JUMP_IF)
+        Self::handle_logic_operator(token, ctx, opcode::JUMP_IF)
     }
 
     pub fn resolve_assign(
@@ -352,14 +349,13 @@ impl Parser {
         token: &Token,
         tokens: &[Token],
         i: &mut usize,
-        depth: u32,
         counter: &mut Counter,
         ctx: &mut ParserContext,
         source: &str,
     ) -> Result<(), ParseError> {
 
         if op == Operator::Colon
-        && ctx.is_object_depth(depth)
+        && ctx.is_object_depth()
         && counter.is_even()
         {
             Self::pop_to_any_delim(ctx)?;
@@ -386,12 +382,12 @@ impl Parser {
         }
 
         if op == Operator::And {
-            Self::handle_and_operator(token, depth, ctx)?;
+            Self::handle_and_operator(token, ctx)?;
             return Ok(());
         }
 
         if op == Operator::Or {
-            Self::handle_or_operator(token, depth, ctx)?;
+            Self::handle_or_operator(token, ctx)?;
             return Ok(());
         }
 

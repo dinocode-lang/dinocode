@@ -12,6 +12,7 @@ pub use types::DinoRef;
 pub use memory::MemoryManager;
 pub use errors::{RuntimeError, Result};
 pub use formatter::*;
+pub use types::Bytecode;
 
 pub mod macros;
 
