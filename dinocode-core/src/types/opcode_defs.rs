@@ -74,7 +74,7 @@ pub mod opcode {
     pub const GET_MEMBER_PREP: u8 = 0x73;
     pub const SET_MEMBER: u8 = 0x74;
     pub const SET_MEMBER_PREP: u8 = 0x75;
-    pub const GET_METHOD: u8 = 0x76;
+    pub const CALL_METHOD: u8 = 0x76;
     pub const STR_BUILD: u8 = 0x77;
     pub const MAKE_CLASS: u8 = 0x78;
     pub const MAKE_RANGE: u8 = 0x79;

@@ -48,6 +48,7 @@ pub struct ParserContext<'a> {
     pub source: &'a str,
     pub allow_main: bool,
     pub main_function: Option<DinoRef>,
+    pub depth: u32,
 }
 
 impl<'a> ParserContext<'a> {
@@ -70,6 +71,7 @@ impl<'a> ParserContext<'a> {
             source,
             allow_main: true,
             main_function: None,
+            depth: 0,
         };
 
         // Pre-allocate common constants
@@ -79,44 +81,48 @@ impl<'a> ParserContext<'a> {
         ctx
     }
 
-    pub fn call_with_depth(&mut self, depth: u32) -> Option<FuncFrame> {
-        self.func_frames.last().filter(|f| f.depth == depth)?;
+    pub fn call_with_depth(&mut self) -> Option<FuncFrame> {
+        self.func_frames.last().filter(|f| f.depth == self.depth)?;
         self.func_frames.pop()
     }
 
-    pub fn object_with_depth(&mut self, depth: u32) -> Option<ObjectFrame> {
-        self.object_frames.last().filter(|f| f.depth == depth)?;
+    pub fn object_with_depth(&mut self) -> Option<ObjectFrame> {
+        self.object_frames.last().filter(|f| f.depth == self.depth)?;
         self.object_frames.pop()
     }
 
-    pub fn array_with_depth(&mut self, depth: u32) -> Option<ArrayFrame> {
-        self.array_frames.last().filter(|f| f.depth == depth)?;
+    pub fn array_with_depth(&mut self) -> Option<ArrayFrame> {
+        self.array_frames.last().filter(|f| f.depth == self.depth)?;
         self.array_frames.pop()
     }
 
-    pub fn group_with_depth(&mut self, depth: u32) -> Option<GroupFrame> {
-        self.group_frames.last().filter(|f| f.depth == depth)?;
+    pub fn group_with_depth(&mut self) -> Option<GroupFrame> {
+        self.group_frames.last().filter(|f| f.depth == self.depth)?;
         self.group_frames.pop()
     }
 
-    pub fn is_call_depth(&self, depth: u32) -> bool {
-        self.func_frames.last().map_or(false, |f| f.depth == depth)
+    pub fn is_call_depth(&self) -> bool {
+        self.func_frames.last().map_or(false, |f| f.depth == self.depth)
     }
 
-    pub fn is_object_depth(&self, depth: u32) -> bool {
-        self.object_frames.last().map_or(false, |f| f.depth == depth)
+    pub fn is_object_depth(&self) -> bool {
+        self.object_frames.last().map_or(false, |f| f.depth == self.depth)
     }
 
-    pub fn is_array_depth(&self, depth: u32) -> bool {
-        self.array_frames.last().map_or(false, |f| f.depth == depth)
+    pub fn is_array_depth(&self) -> bool {
+        self.array_frames.last().map_or(false, |f| f.depth == self.depth)
     }
 
-    pub fn is_group_depth(&self, depth: u32) -> bool {
-        self.group_frames.last().map_or(false, |f| f.depth == depth)
+    pub fn is_group_depth(&self) -> bool {
+        self.group_frames.last().map_or(false, |f| f.depth == self.depth)
     }
 
-    pub fn is_logic_depth(&self, depth: u32) -> bool {
-        self.logic_frames.last().map_or(false, |f| f.depth == depth)
+    pub fn is_logic_depth(&self) -> bool {
+        self.logic_frames.last().map_or(false, |f| f.depth == self.depth)
+    }
+
+    pub fn is_class_depth(&self) -> bool {
+        self.class_frames.last().map_or(false, |f| self.depth == f.initial_depth + 1)
     }
 
     pub fn emit(&mut self, inst: u32, token: Option<&Token>) {

@@ -77,7 +77,7 @@ pub fn opcode_name(op: u8) -> &'static str {
         GET_MEMBER_PREP => "GET_MEMBER_PREP",
         SET_MEMBER => "SET_MEMBER",
         SET_MEMBER_PREP => "SET_MEMBER_PREP",
-        GET_METHOD => "GET_METHOD",
+        CALL_METHOD => "CALL_METHOD",
         STR_BUILD => "STR_BUILD",
         MAKE_CLASS => "MAKE_CLASS",
         MAKE_RANGE => "MAKE_RANGE",
