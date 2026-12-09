@@ -781,11 +781,7 @@ impl Parser {
                         cf.end_ip = ctx.instructions.len();
                         ctx.emit(Instruction::new_raw(opcode::MAKE_CLASS, count).0, Some(token));
                         
-                        let is_nested = if let Some(parent_frame) = ctx.class_frames.get(ctx.class_frames.len() - 2) {
-                            ctx.depth - 1 == parent_frame.initial_depth
-                        } else {
-                            false
-                        };
+                        let is_nested = ctx.is_nested_class();
                         
                         if !is_nested {
                             ctx.value_pool.get_or_create_var_name(&c_name);

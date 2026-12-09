@@ -125,6 +125,11 @@ impl<'a> ParserContext<'a> {
         self.class_frames.last().map_or(false, |f| self.depth == f.initial_depth + 1)
     }
 
+    pub fn is_nested_class(&self) -> bool {
+        self.class_frames.get(self.class_frames.len() - 2)
+            .map_or(false, |parent_frame| self.depth - 1 == parent_frame.initial_depth)
+    }
+
     pub fn emit(&mut self, inst: u32, token: Option<&Token>) {
         if let Some(tok) = token {
             let line = tok.line.unwrap_or(0) as usize;
