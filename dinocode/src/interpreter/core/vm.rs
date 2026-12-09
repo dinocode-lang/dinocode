@@ -10,7 +10,7 @@
 // ═══════════════════════════════════════════════════════════
 
 use dinocode_core::{
-    types::{DinoRef, opcode, Instruction, UserFunction},
+    types::{DinoRef, opcode, Instruction, UserFunction, Bytecode},
     builtins::{
         range::view::RangeView,
         array::view::ArrayView,
@@ -33,11 +33,10 @@ use dinocode_core::{
     runtime::context::Runtime,
 };
 use crate::{
-    compiler::parser::types::Bytecode,
     interpreter::{
         core::execution::utils::{
             binary_ops,
-            dispatch::{as_object, get_index, set_index, call},
+            dispatch::{as_object, get_index, set_index, call, call_method},
             unary_ops,
             iterators,
             vm_helpers,
@@ -426,19 +425,6 @@ impl VirtualMachine {
                     self.memory.stack.push(result);
                 },
                 
-                opcode::GET_METHOD => {
-                    let obj = unsafe { self.memory.stack.peek_unchecked(1) };
-                    let key = unsafe { self.memory.stack.peek_unchecked(0) };
-                    let object = try_vm!(as_object(obj, &mut self.memory));
-                    let method = try_vm!(object.get(key, &mut self.memory));
-                    
-                    unsafe {
-                        let args_start = self.memory.stack.depth() - 2;
-                        self.memory.stack.set_unchecked(args_start, method);
-                        self.memory.stack.set_unchecked(args_start + 1, obj);
-                    }
-                },
-                
                 opcode::GET_MEMBER_BOUND => {
                     let obj = unsafe { self.memory.stack.peek_unchecked(1) };
                     let object = try_vm!(as_object(obj, &mut self.memory));
@@ -513,6 +499,14 @@ impl VirtualMachine {
                     let args_start = depth - count;
                     let mut runtime = Runtime::new(&mut self.memory, &self.functions, &mut ip);
                     try_vm!(call(&mut runtime, args_start, count));
+                },
+
+                opcode::CALL_METHOD => {
+                    let count = payload as usize;
+                    let depth = self.memory.stack.depth();
+                    let args_start = depth - count;
+                    let mut runtime = Runtime::new(&mut self.memory, &self.functions, &mut ip);
+                    try_vm!(call_method(&mut runtime, args_start, count));
                 },
 
                 opcode::STR_BUILD => {

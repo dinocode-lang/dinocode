@@ -41,7 +41,7 @@ use dinocode_core::types::opcode_defs::opcode::{
     BIT_XOR,
     GET_INDEX,
     GET_MEMBER,
-    GET_METHOD,
+    CALL_METHOD,
     MAKE_RANGE,
     NOT,
     NEG,
@@ -64,7 +64,7 @@ fn get_stack_effect(opcode: u8, operand: u32) -> (i32, i32) {
     match opcode {
         LOAD_CONST | GET_LOCAL | GET_GLOBAL | TRUE | FALSE | NONE => (0, 1),
         POP => (1, 0),
-        ADD | SUB | MUL | DIV | FLOOR_DIV | MOD | POW | EQ | NE | GT | LT | GE | LE | BIT_AND | BIT_OR | BIT_XOR | GET_INDEX | GET_MEMBER | GET_METHOD | MAKE_RANGE => (2, 1),
+        ADD | SUB | MUL | DIV | FLOOR_DIV | MOD | POW | EQ | NE | GT | LT | GE | LE | BIT_AND | BIT_OR | BIT_XOR | GET_INDEX | GET_MEMBER | CALL_METHOD | MAKE_RANGE => (2, 1),
         NOT | NEG | BIT_NOT => (1, 1),
         STR_BUILD | MAKE_ARRAY => (operand as i32, 1),
         MAKE_OBJECT => (2 * (operand as i32), 1),
