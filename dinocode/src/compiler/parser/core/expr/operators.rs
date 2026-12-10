@@ -83,7 +83,9 @@ impl Parser {
             TT::Op(op) => {
                 match op {
                     Operator::Assign => {
-                        Self::store_variable(ctx, &token)?;
+                        if !matches!(token.value, TokenValue::ClassAttrib) {
+                            Self::store_variable(ctx, &token)?;
+                        }
                     },
                     Operator::Inc | Operator::Dec => {
                         // Postfix increment/decrement is syntactic sugar for i += 1
@@ -292,6 +294,15 @@ impl Parser {
         Self::handle_logic_operator(token, ctx, opcode::JUMP_IF)
     }
 
+    fn handle_attrib_assign(ctx: &mut ParserContext, name: &str, token: &Token) -> Result<(), ParseError> {
+        let const_idx = ctx.value_pool.get_or_create_key(name, true, &mut ctx.memory_manager);
+        ctx.emit(Instruction::new_raw(opcode::LOAD_CONST, const_idx).0, Some(token));
+        if let Some(cf) = ctx.class_frames.last_mut() {
+            cf.count += 1;
+        }
+        Ok(())
+    }
+
     pub fn resolve_assign(
         op: Operator,
         token: &Token,
@@ -334,6 +345,11 @@ impl Parser {
                                     ctx.value_pool.get_or_create_var_name(&name);
                                 }
                                 Self::load_variable(ctx, &name, &prev)?;
+                            }
+                        } else if ctx.is_class_depth() {
+                            if let Some(name) = prev.value.as_identifier() {
+                                Self::handle_attrib_assign(ctx, &name, &prev)?;
+                                op_token.value = TokenValue::ClassAttrib;
                             }
                         }
                     }
