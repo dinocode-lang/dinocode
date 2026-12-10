@@ -130,6 +130,10 @@ impl<'a> ParserContext<'a> {
             .map_or(false, |parent_frame| self.depth - 1 == parent_frame.initial_depth)
     }
 
+    pub fn allow_pop_end(&self) -> bool {
+        !self.is_class_depth()
+    }
+
     pub fn emit(&mut self, inst: u32, token: Option<&Token>) {
         if let Some(tok) = token {
             let line = tok.line.unwrap_or(0) as usize;

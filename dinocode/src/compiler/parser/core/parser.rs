@@ -110,6 +110,7 @@ impl Parser {
                         TokenValue::None => {
                             ctx.emit(none_inst, Some(token));
                         }
+                        _ => {}
                     }
                 }
 
@@ -856,7 +857,6 @@ impl Parser {
 
                 TT::End => {
                     main = true;
-                    let return_count = 1;
                     Self::pop_to_any_delim(&mut ctx)?;
                     if let Some(top) = ctx.op_stack.pop() {
                         if top.typ == TT::Return {
@@ -872,7 +872,7 @@ impl Parser {
                         let is_method = f.is_method;
                         Self::create_function_call(&mut ctx, args, is_method)?;
                     }
-                    if return_count > 0 {
+                    if ctx.allow_pop_end() {
                         ctx.emit(Instruction::simple_raw(opcode::POP).0, Some(token));
                     }
                     i += 1;

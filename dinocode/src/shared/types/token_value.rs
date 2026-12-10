@@ -16,6 +16,7 @@ pub enum TokenValue {
     Float(f64),
     Bool(bool),
     String(String),
+    ClassAttrib,
     None,
 }
 

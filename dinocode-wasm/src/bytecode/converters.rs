@@ -31,6 +31,7 @@ use dinocode_core::{
             JUMP_IF,
             JUMP_IF_NOT,
             CALL,
+            CALL_METHOD,
             MAKE_ARRAY,
             MAKE_OBJECT,
             MAKE_CLASS,
