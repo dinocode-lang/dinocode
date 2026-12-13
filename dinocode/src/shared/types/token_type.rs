@@ -50,6 +50,7 @@ pub enum TokenType {
     Function,
     Return,
     Class,
+    Enum,
 
     Is,
     IsMatch,

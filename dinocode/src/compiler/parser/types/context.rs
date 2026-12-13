@@ -22,12 +22,13 @@ use crate::compiler::parser::types::frames::{
     ObjectFrame,
     FunctionDefFrame,
     ClassFrame,
+    EnumFrame,
     GroupFrame,
     LogicFrame,
 };
 use crate::shared::{
     types::Token,
-    utils::TypeResolver,
+    utils::{Counter, TypeResolver},
 };
 
 pub struct ParserContext<'a> {
@@ -43,8 +44,10 @@ pub struct ParserContext<'a> {
     pub array_frames: Vec<ArrayFrame>,
     pub object_frames: Vec<ObjectFrame>,
     pub class_frames: Vec<ClassFrame>,
+    pub enum_frames: Vec<EnumFrame>,
     pub group_frames: Vec<GroupFrame>,
     pub type_resolver: TypeResolver,
+    pub counter: Counter,
     pub source: &'a str,
     pub allow_main: bool,
     pub main_function: Option<DinoRef>,
@@ -66,8 +69,10 @@ impl<'a> ParserContext<'a> {
             array_frames: Vec::with_capacity(16),
             object_frames: Vec::with_capacity(16),
             class_frames: Vec::with_capacity(16),
+            enum_frames: Vec::with_capacity(16),
             group_frames: Vec::with_capacity(16),
             type_resolver: TypeResolver::new(),
+            counter: Counter::new(),
             source,
             allow_main: true,
             main_function: None,
@@ -125,13 +130,17 @@ impl<'a> ParserContext<'a> {
         self.class_frames.last().map_or(false, |f| self.depth == f.initial_depth + 1)
     }
 
+    pub fn is_enum_depth(&self) -> bool {
+        self.enum_frames.last().map_or(false, |f| self.depth == f.initial_depth + 1)
+    }
+
     pub fn is_nested_class(&self) -> bool {
         self.class_frames.get(self.class_frames.len() - 2)
             .map_or(false, |parent_frame| self.depth - 1 == parent_frame.initial_depth)
     }
 
     pub fn allow_pop_end(&self) -> bool {
-        !self.is_class_depth()
+        !self.is_class_depth() && !self.is_enum_depth()
     }
 
     pub fn emit(&mut self, inst: u32, token: Option<&Token>) {

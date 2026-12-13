@@ -235,6 +235,18 @@ pub fn push_ident(
     tokens: &mut TokenList,
 ) -> Result<(), LexError> {
     let ident = &source[info.from_byte..end_pos];
+
+    if info.has_dot_access() {
+        info.reset_dot_access();
+        let was_leading = ctx.is_leading;
+        tokens.push(
+            Token::dot_access(ident, Some((info.from_line, info.from_column, ident.len()))),
+            ctx,
+        );
+        if was_leading { ctx.break_next(); }
+        return Ok(());
+    }
+
     let ident_lower = ident.to_lowercase();
 
     if !ctx.is_leading && STATEMENT_KEYWORDS.contains(&ident_lower.as_str()) {
@@ -285,6 +297,10 @@ pub fn push_ident(
             tokens.push(Token::delim(TokenType::For, Some((info.from_line, info.from_column, 3))), ctx);
             ctx.start_indent();
         },
+        "enum" => {
+            tokens.push(Token::delim(TokenType::Enum, Some((info.from_line, info.from_column, 4))), ctx);
+            ctx.start_indent();
+        },
         "$" => {
             info.set_dollar_call();
         },
@@ -302,15 +318,11 @@ pub fn push_ident(
         },
         _ => {
             let was_leading = ctx.is_leading;
-            let token = if info.has_dot_access() {
-                info.reset_dot_access();
-                Token::dot_access(ident, Some((info.from_line, info.from_column, ident.len())))
-            } else {
-                Token::identifier(ident, Some((info.from_line, info.from_column, ident.len())))
-            };
+            tokens.push(
+                Token::identifier(ident, Some((info.from_line, info.from_column, ident.len()))),
+                ctx,
+            );
 
-            tokens.push(token, ctx);
-            
             if was_leading { ctx.break_next(); }
         }
     }

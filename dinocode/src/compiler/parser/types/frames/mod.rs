@@ -4,6 +4,7 @@ pub mod array;
 pub mod object;
 pub mod conditional;
 pub mod class_def;
+pub mod enum_def;
 pub mod group;
 pub mod logic;
 
@@ -13,5 +14,6 @@ pub use array::ArrayFrame;
 pub use object::ObjectFrame;
 pub use conditional::CondFrame;
 pub use class_def::ClassFrame;
+pub use enum_def::EnumFrame;
 pub use group::GroupFrame;
 pub use logic::LogicFrame;

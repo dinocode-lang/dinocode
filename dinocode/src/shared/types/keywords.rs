@@ -36,4 +36,5 @@ pub const STATEMENT_KEYWORDS: &[&str] = &[
     "use",
     "with",
     "match",
+    "enum",
 ];

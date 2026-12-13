@@ -174,7 +174,7 @@ impl Token {
             self.typ,
             TokenType::LParen | TokenType::LBrace | TokenType::LBracket |
             TokenType::LString | TokenType::LBraceExpr | TokenType::Comma | TokenType::Redirect |
-            TokenType::Indent | TokenType::Function | TokenType::Class | 
+            TokenType::Indent | TokenType::Function | TokenType::Class | TokenType::Enum |
             TokenType::For
         ) || (self.is_operator() && !self.is_breaker)
     }
@@ -186,5 +186,45 @@ impl Token {
             TokenType::RString | TokenType::RBraceExpr | TokenType::Comma | TokenType::End | 
             TokenType::Dedent
         ) || (self.is_operator() && !self.is_unary)
+    }
+
+    fn keyword_str(&self) -> Option<&'static str> {
+        match (&self.typ, &self.value) {
+            (TokenType::Bool, TokenValue::Bool(true)) => Some("true"),
+            (TokenType::Bool, TokenValue::Bool(false)) => Some("false"),
+            (TokenType::Bool, TokenValue::None) => Some("none"),
+            (TokenType::Float, TokenValue::Float(f)) if f.is_nan() => Some("nan"),
+            (TokenType::Float, TokenValue::Float(f)) if f.is_infinite() => Some("infi"),
+            (TokenType::If, _) => Some("if"),
+            (TokenType::Elif, _) => Some("elif"),
+            (TokenType::Else, _) => Some("else"),
+            (TokenType::While, _) => Some("while"),
+            (TokenType::For, _) => Some("for"),
+            (TokenType::Break, _) => Some("break"),
+            (TokenType::Continue, _) => Some("continue"),
+            (TokenType::Return, _) => Some("return"),
+            (TokenType::Class, _) => Some("class"),
+            (TokenType::Enum, _) => Some("enum"),
+            (TokenType::Is, _) => Some("is"),
+            (TokenType::In, _) => Some("in"),
+            (TokenType::Op(Operator::And), _) => Some("and"),
+            (TokenType::Op(Operator::Or), _) => Some("or"),
+            (TokenType::Op(Operator::Not), _) => Some("not"),
+            (TokenType::Op(Operator::As), _) => Some("as"),
+            _ => None,
+        }
+    }
+
+    pub fn is_identifier(&self) -> bool {
+        matches!(self.typ, TokenType::Identifier | TokenType::DotAccess | TokenType::DollarCall)
+            || self.keyword_str().is_some()
+    }
+
+    pub fn as_identifier(&self) -> Option<String> {
+        if matches!(self.typ, TokenType::Identifier | TokenType::DotAccess | TokenType::DollarCall) {
+            return self.value.as_identifier();
+        }
+
+        self.keyword_str().map(str::to_string)
     }
 }

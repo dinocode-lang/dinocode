@@ -19,13 +19,10 @@ use dinocode_core::{
 use crate::{
     shared::{
         types::{
-            TokenType,
+            TokenType as TT,
             Token,
         },
-        utils::{
-            Counter,
-            Operators,
-        },
+        utils::Operators,
     },
     compiler::parser::{
         errors::{
@@ -40,9 +37,28 @@ use crate::{
     }
 };
 
-use TokenType as TT;
-
 impl Parser {
+    pub fn parse_identifier(
+        ctx: &mut ParserContext,
+        tokens: &[Token],
+        i: usize,
+        main: bool,
+        token: &Token,
+    ) -> Result<usize, ParseError> {
+        if ctx.is_object_depth() && ctx.counter.is_even() {
+            let identifier = token.value.as_identifier().ok_or_else(|| ParseError::from_token(
+                ParseErrorType::MissingTokenValue,
+                token
+            ))?;
+            let const_idx = ctx.value_pool.get_or_create_key(&identifier, token.is_backtick, &mut ctx.memory_manager);
+            ctx.emit(Instruction::new_raw(opcode::LOAD_CONST, const_idx).0, Some(token));
+        } else {
+            Self::resolve_identifier(token, tokens, i, main, ctx)?;
+        }
+
+        Ok(i)
+    }
+    
     pub fn load_variable(ctx: &mut ParserContext, identifier: &str, token: &Token) -> Result<(), ParseError> {
         if let Some((access_opcode, var_idx)) = ctx.value_pool.get_var_access_opcode(identifier) {
             ctx.emit(Instruction::new_raw(access_opcode, var_idx).0, Some(token));
@@ -106,7 +122,6 @@ impl Parser {
         tokens: &[Token],
         i: usize,
         main: bool,
-        counter: &mut Counter,
         ctx: &mut ParserContext
     ) -> Result<(bool, bool), ParseError> {
         let identifier = token.value.as_identifier().ok_or_else(|| ParseError::from_token(
@@ -115,12 +130,12 @@ impl Parser {
         ))?;
         
         let mut is_call = false;
-        let is_dollar_start = matches!(token.typ, TokenType::DollarCall);
+        let is_dollar_start = matches!(token.typ, TT::DollarCall);
         let is_object_access = matches!(token.typ, TT::DotAccess);
         let is_dollar = is_dollar_start
             || (!ctx.func_frames.is_empty()
                 && ctx.func_frames.last().unwrap().is_dollar
-                && counter.is_zero());
+                && ctx.counter.is_zero());
         
         // Look at next token to determine context
         let next = tokens.get(i + 1);
@@ -171,7 +186,7 @@ impl Parser {
                 }
                 
                 if !is_dollar && is_implicit_call {
-                    counter.push(0);
+                    ctx.counter.push(0);
                 }
             } else {
                 if is_object_access {
