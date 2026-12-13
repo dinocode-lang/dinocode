@@ -36,4 +36,8 @@ pub enum ParseErrorType {
     MatchCorrespondenceError { expected_values: usize, actual_values: usize },
     MissingTokenValue,
     InvalidSymbolicName,
+    InvalidEnumVariantField { variant: String },
+    UnexpectedTokenAfterEnumVariant { variant: String },
+    UnexpectedLParenInEnumVariant { variant: String },
+    TooManyEnumVariantFields { variant: String, count: u32 },
 }

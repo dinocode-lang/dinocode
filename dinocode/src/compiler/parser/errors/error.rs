@@ -137,6 +137,33 @@ impl From<ParseError> for DinoError<'static> {
                 dino = dino.add_message("invalid symbolic method name", FormatterColor::Default)
                     .add_info("symbolic method names: +, -, *, /, %, **, ==, !=, <, <=, >, >=", FormatterColor::Default);
             }
+            ParseErrorType::InvalidEnumVariantField { variant } => {
+                dino = dino.add_message("expected field name in enum variant '", FormatterColor::Default)
+                    .add_message_owned(variant, FormatterColor::WhiteBold)
+                    .add_message("'", FormatterColor::Default)
+                    .add_note("variant fields must be identifiers", FormatterColor::Default);
+            }
+            ParseErrorType::UnexpectedTokenAfterEnumVariant { variant } => {
+                dino = dino.add_message("unexpected token after enum variant '", FormatterColor::Default)
+                    .add_message_owned(variant, FormatterColor::WhiteBold)
+                    .add_message("'", FormatterColor::Default)
+                    .add_note("declare each enum variant on its own line", FormatterColor::Default);
+            }
+            ParseErrorType::UnexpectedLParenInEnumVariant { variant } => {
+                dino = dino.add_message("unexpected '", FormatterColor::Default)
+                    .add_message("(", FormatterColor::WhiteBold)
+                    .add_message("' in enum variant '", FormatterColor::Default)
+                    .add_message_owned(variant, FormatterColor::WhiteBold)
+                    .add_message("'", FormatterColor::Default);
+            }
+            ParseErrorType::TooManyEnumVariantFields { variant, count } => {
+                dino = dino.add_message("enum variant '", FormatterColor::Default)
+                    .add_message_owned(variant, FormatterColor::WhiteBold)
+                    .add_message("' has too many fields (", FormatterColor::Default)
+                    .add_message_owned(count.to_string(), FormatterColor::WhiteBold)
+                    .add_message(")", FormatterColor::Default)
+                    .add_info("an enum variant can have at most 255 fields", FormatterColor::Default);
+            }
             ParseErrorType::Custom(msg) => {
                 dino = dino.add_message_owned(msg, FormatterColor::Default);
             }

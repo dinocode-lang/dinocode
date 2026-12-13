@@ -23,10 +23,7 @@ use crate::{
             Token,
             TokenValue,
         },
-        utils::{
-            Counter,
-            Operators,
-        },
+        utils::Operators,
     },
     compiler::parser::{
         errors::{
@@ -206,14 +203,14 @@ impl Parser {
         token: &Token,
         tokens: &[Token],
         ctx: &mut ParserContext,
-        advance: &mut usize,
-    ) -> Result<(), ParseError> {
+        i: usize,
+    ) -> Result<usize, ParseError> {
 
         if token.is_unary {
             return Err(ParseError::from_token(ParseErrorType::UnexpectedToken("unexpected 'is' operator"), token));
         }
 
-        let next_token = tokens.get(*advance + 1).ok_or_else(|| {
+        let next_token = tokens.get(i + 1).ok_or_else(|| {
             ParseError::from_token(ParseErrorType::ExpectedIdentifier("type identifier after 'as'"), token)
         })?;
 
@@ -233,21 +230,20 @@ impl Parser {
                 
                 ctx.op_stack.push(as_token);
 
-                *advance += 1;
+                Ok(i + 1)
             }
             None => {
                 let suggestion = ctx.type_resolver.suggest_type(&type_identifier);
                 
-                return Err(ParseError::from_token(
+                Err(ParseError::from_token(
                     ParseErrorType::UnknownType { 
                         name: type_identifier.clone(),
                         suggestion 
                     },
                     next_token
-                ));
+                ))
             }
         }
-        Ok(())
     }
 
     fn handle_logic_operator(
@@ -364,19 +360,18 @@ impl Parser {
         op: Operator,
         token: &Token,
         tokens: &[Token],
-        i: &mut usize,
-        counter: &mut Counter,
+        i: usize,
         ctx: &mut ParserContext,
         source: &str,
-    ) -> Result<(), ParseError> {
+    ) -> Result<usize, ParseError> {
 
         if op == Operator::Colon
         && ctx.is_object_depth()
-        && counter.is_even()
+        && ctx.counter.is_even()
         {
             Self::pop_to_any_delim(ctx)?;
-            counter.add();
-            return Ok(());
+            ctx.counter.add();
+            return Ok(i);
         }
 
         while let Some(top) = ctx.op_stack.last() {
@@ -393,22 +388,21 @@ impl Parser {
         }
 
         if op == Operator::As {
-            Self::handle_as_operator(token, tokens, ctx, i)?;
-            return Ok(());
+            return Self::handle_as_operator(token, tokens, ctx, i);
         }
 
         if op == Operator::And {
             Self::handle_and_operator(token, ctx)?;
-            return Ok(());
+            return Ok(i);
         }
 
         if op == Operator::Or {
             Self::handle_or_operator(token, ctx)?;
-            return Ok(());
+            return Ok(i);
         }
 
-        Self::resolve_assign(op, token, tokens, *i, ctx, source)?;
+        Self::resolve_assign(op, token, tokens, i, ctx, source)?;
 
-        Ok(())
+        Ok(i)
     }
 }
