@@ -17,6 +17,7 @@ use crate::{
     types::{DinoRef, value_type},
     errors::{Result, RuntimeError},
     builtins::array::prototype::Array,
+    utils::dinojson,
 };
 use std::{
     ptr::{write, read},
@@ -217,5 +218,15 @@ impl ArrayView {
             }
         }
         false
+    }
+
+    pub fn to_display_string(&self, memory: &MemoryManager) -> Result<String> {
+        let formatter = dinojson::DinoJsonFormatter::new(memory);
+        formatter.format_array(self)
+    }
+
+    #[inline(always)]
+    pub fn to_key_string(&self) -> String {
+        format!("[Array:{}]", self.0)
     }
 }

@@ -12,9 +12,8 @@
 use crate::{
     memory::MemoryManager,
     errors::RuntimeError,
-    utils::dinojson,
     types::{DinoRef, value_type, Symbol},
-    builtins::string::view::StringView
+    builtins::string::view::StringView,
 };
 use super::TypeConverter;
 
@@ -53,16 +52,10 @@ impl TypeConverter {
             value_type::BOOL => Ok(value.as_bool().to_string()),
             value_type::NONE => Ok("none".to_string()),
             value_type::SYMBOL => Ok(Symbol::to_name(value)),
-            value_type::ARRAY => dinojson(value, memory),
-            value_type::OBJECT => dinojson(value, memory),
-            value_type::FUNCTION => {
-                let id = value.get_function_id();
-                if value.is_native_fn() {
-                    Ok(format!("[NativeFn:{}]", id))
-                } else {
-                    Ok(format!("[UserFn:{}]", id))
-                }
-            },
+            value_type::ARRAY => value.as_array_unchecked().to_display_string(memory),
+            value_type::OBJECT => value.as_object_unchecked().to_display_string(memory),
+            value_type::ENUM => value.as_enum_unchecked().to_display_string(memory),
+            value_type::FUNCTION => Ok(value.as_function_unchecked().to_display_string()),
             _ => Err(RuntimeError::CannotConvert {
                 from: value.type_name(),
                 to: "output",
@@ -81,23 +74,10 @@ impl TypeConverter {
             value_type::BOOL => Ok(value.as_bool().to_string()),
             value_type::NONE => Ok("none".to_string()),
             value_type::SYMBOL => Ok(Symbol::to_name(value)),
-            value_type::ARRAY => Ok(format!("[Array:{}]", value.decode_index())),
-            value_type::OBJECT => {
-                let id = value.get_object_id();
-                if value.is_class() {
-                    Ok(format!("[Class:{}]", id))
-                } else {
-                    Ok(format!("[Object:{}]", id))
-                }
-            },
-            value_type::FUNCTION => {
-                let id = value.get_function_id();
-                if value.is_native_fn() {
-                    Ok(format!("[NativeFn:{}]", id))
-                } else {
-                    Ok(format!("[UserFn:{}]", id))
-                }
-            },
+            value_type::ARRAY => Ok(value.as_array_unchecked().to_key_string()),
+            value_type::OBJECT => Ok(value.as_object_unchecked().to_key_string()),
+            value_type::FUNCTION => Ok(value.as_function_unchecked().to_key_string()),
+            value_type::ENUM => Ok(value.as_enum_unchecked().to_key_string(memory)),
             _ => Err(RuntimeError::CannotConvert {
                 from: value.type_name(),
                 to: "key",

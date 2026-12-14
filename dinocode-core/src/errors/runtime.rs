@@ -55,6 +55,12 @@ pub enum RuntimeError {
     CallNotFunction(&'static str),
     #[error("Expected instance of '{0}'")]
     ExpectedInstance(&'static str),
+    #[error("Enum variant '{enum_name}.{variant_name}' requires {expected} argument(s), got {got}")]
+    EnumWrongArity { enum_name: String, variant_name: String, expected: usize, got: usize },
+    #[error("Cannot call enum value '{enum_name}.{variant_name}' as a constructor")]
+    EnumNotConstructor { enum_name: String, variant_name: String },
+    #[error("Enum field index out of bounds for '{enum_name}.{variant_name}'")]
+    EnumIndexOutOfBounds { enum_name: String, variant_name: String },
     #[error("Expected iterable for '{0}'")]
     ExpectedIterable(&'static str),
     #[error("Property '{0}' not found")]
@@ -172,6 +178,29 @@ impl RuntimeError {
                     .add_info("this method can only be called on '", FormatterColor::Default)
                     .add_info(type_name, FormatterColor::WhiteBold)
                     .add_info("' objects", FormatterColor::Default)
+            }
+            RuntimeError::EnumWrongArity { enum_name, variant_name, expected, got } => {
+                DinoError::new(line, column)
+                    .add_message_owned(format!("'{}' variant '{}'", enum_name, variant_name), FormatterColor::WhiteBold)
+                    .add_message(" requires ", FormatterColor::Default)
+                    .add_message_owned(expected.to_string(), FormatterColor::WhiteBold)
+                    .add_message(" argument(s), got ", FormatterColor::Default)
+                    .add_message_owned(got.to_string(), FormatterColor::WhiteBold)
+                    .add_note("check the number of arguments passed to the enum constructor", FormatterColor::Default)
+            }
+            RuntimeError::EnumNotConstructor { enum_name, variant_name } => {
+                DinoError::new(line, column)
+                    .add_message("cannot call enum value '", FormatterColor::Default)
+                    .add_message_owned(format!("{}.{}", enum_name, variant_name), FormatterColor::WhiteBold)
+                    .add_message("' as a constructor", FormatterColor::Default)
+                    .add_note("this variant has no fields or is already instantiated", FormatterColor::Default)
+            }
+            RuntimeError::EnumIndexOutOfBounds { enum_name, variant_name } => {
+                DinoError::new(line, column)
+                    .add_message("enum field index out of bounds for '", FormatterColor::Default)
+                    .add_message_owned(format!("{}.{}", enum_name, variant_name), FormatterColor::WhiteBold)
+                    .add_message("'", FormatterColor::Default)
+                    .add_note("check that the index is within the valid range for this variant's fields", FormatterColor::Default)
             }
             RuntimeError::IndexOutOfBounds => {
                 DinoError::new(line, column)

@@ -37,6 +37,7 @@ impl TypeConverter {
             value_type::OBJECT => {
                 Ok(value.as_object_unchecked().len(memory) > 0)
             }
+            value_type::ENUM => Ok(true),
             _ => Err(RuntimeError::CannotConvert {
                 from: value.type_name(),
                 to: "bool",

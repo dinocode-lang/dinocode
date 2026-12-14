@@ -20,6 +20,7 @@ use dinocode_core::{
             prototype::String,
         },
         function::prototype::Function,
+        r#enum::view::EnumView,
     },
     memory::{
         manager::MemoryManager,
@@ -34,6 +35,7 @@ pub fn as_object(dinoref: DinoRef, memory: &mut MemoryManager) -> Result<ObjectV
         value_type::ARRAY => Array::as_ref(memory),
         value_type::STRING => String::as_ref(memory),
         value_type::FUNCTION => Function::as_ref(memory),
+        value_type::ENUM => EnumView::proto(dinoref, memory),
         _ => return Err(RuntimeError::ExpectedInstance("object"))
     };
     Ok(dinoref.as_object_unchecked())
@@ -59,6 +61,10 @@ pub fn get_index(object: DinoRef, index: DinoRef, memory: &mut MemoryManager) ->
                 Err(RuntimeError::IndexOutOfBounds)
             }
         }
+        value_type::ENUM => {
+            let idx = index.try_as_int(memory)?;
+            object.as_enum_unchecked().get(idx, memory)
+        }
         _ => Err(RuntimeError::IndexOutOfBounds),
     }
 }
@@ -79,6 +85,9 @@ pub fn set_index(object: DinoRef, index: DinoRef, value: DinoRef, memory: &mut M
         value_type::STRING => {
             Err(RuntimeError::Immutable("string"))
         }
+        value_type::ENUM => {
+            Err(RuntimeError::Immutable("enum"))
+        }
         _ => Err(RuntimeError::IndexOutOfBounds),
     }
 }
@@ -89,11 +98,15 @@ pub fn call(runtime: &mut Runtime, args_start: usize, args_count: usize) -> Resu
     match callee.decode_type() {
         value_type::FUNCTION => {
             let func = callee.as_function_unchecked();
-            func.call(args_start, args_count, runtime)?;
+            func.call(args_start, args_count, 1, runtime)?;
         }
         value_type::OBJECT => {
             let object = callee.as_object_unchecked();
-            object.virtual_call(args_start - 1, args_count + 1, runtime)?;
+            object.call(args_start - 1, args_count + 1, 0, runtime)?;
+        }
+        value_type::ENUM => {
+            let enum_view = callee.as_enum_unchecked();
+            enum_view.call(args_start, args_count, 1, runtime)?;
         }
         _ => Err(RuntimeError::CallNotFunction(callee.type_name()))?,
     }
@@ -118,11 +131,15 @@ pub fn call_method(runtime: &mut Runtime, args_start: usize, args_count: usize) 
     match method.decode_type() {
         value_type::FUNCTION => {
             let func = method.as_function_unchecked();
-            func.call(args_start - 1, args_count + 1, runtime)?;
+            func.call(args_start - 1, args_count + 1, 1, runtime)?;
         }
         value_type::OBJECT => {
             let object = method.as_object_unchecked();
-            object.call(args_start - 1, args_count + 1, runtime)?;
+            object.call(args_start - 1, args_count + 1, 1, runtime)?;
+        }
+        value_type::ENUM => {
+            let enum_view = method.as_enum_unchecked();
+            enum_view.call(args_start, args_count, 2, runtime)?;
         }
         _ => Err(RuntimeError::CallNotFunction(method.type_name()))?,
     }

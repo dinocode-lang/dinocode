@@ -34,7 +34,7 @@ macro_rules! try_method {
                 let mut ip = $ip;
                 let mut runtime = Runtime::new($memory, $functions, &mut ip);
                 let func = magic_method.as_function_unchecked();
-                func.virtual_call(depth, 2, &mut runtime)?;
+                func.call(depth, 2, 0, &mut runtime)?;
                 return Ok(ip);
             }
         }
@@ -54,7 +54,7 @@ macro_rules! try_method_swap {
                 let mut ip = $ip;
                 let mut runtime = Runtime::new($memory, $functions, &mut ip);
                 let func = magic_method.as_function_unchecked();
-                func.virtual_call(depth, 2, &mut runtime)?;
+                func.call(depth, 2, 0, &mut runtime)?;
                 return Ok(ip);
             }
         }

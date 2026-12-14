@@ -84,6 +84,16 @@ impl MemoryManager {
              }
         }
 
+        for h in &self.enums.headers {
+            if h.alive {
+                let start = h.offset as usize;
+                let end = start + h.arity as usize;
+                for p in &mut self.enums.slots[start..end] {
+                    *p = Self::evacuate(*p, &mut self.arena.data, &mut new_arena, &mut self.arena.string_interner, globals_start);
+                }
+            }
+        }
+
         self.arena.data = new_arena;
     }
 

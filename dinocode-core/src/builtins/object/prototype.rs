@@ -134,6 +134,6 @@ impl Object {
     pub fn call(runtime: &mut Runtime, args_start: usize, args_count: usize) -> Result<DinoRef> {
         let raw_ref = unsafe { runtime.memory.stack.get_unchecked(args_start) };
         let object = raw_ref.as_object()?;
-        object.call(args_start, args_count, runtime)
+        object.call(args_start, args_count, 1, runtime)
     }
 }

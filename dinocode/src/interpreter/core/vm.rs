@@ -19,6 +19,7 @@ use dinocode_core::{
             prototype::Object,
             view::ObjectView,
         },
+        r#enum::view::EnumView,
     },
     memory::{
         MemoryManager,
@@ -366,6 +367,17 @@ impl VirtualMachine {
                     unsafe {
                         self.memory.stack.pop_n_unchecked(count + 1);
                         self.memory.stack.push_unchecked(object.as_class_ref());
+                    }
+                },
+
+                opcode::MAKE_ENUM => {
+                    let v_count = ((payload >> 12) & 0xFFF) as usize;
+                    let m_count = (payload & 0xFFF) as usize;
+                    let total = 1 + v_count * 2 + m_count * 2;
+                    let enum_ref = try_vm!(EnumView::new_from_stack(v_count, m_count, &mut self.memory));
+                    unsafe {
+                        self.memory.stack.pop_n_unchecked(total);
+                        self.memory.stack.push_unchecked(enum_ref);
                     }
                 },
                 

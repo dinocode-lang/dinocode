@@ -24,6 +24,7 @@ impl MemoryManager {
         
         self.mark_pool_roots();
         self.object_pool.sweep();
+        self.enums.sweep();
         self.compact_and_evacuate_heap();
 
         #[cfg(feature = "logging")]
@@ -35,6 +36,10 @@ impl MemoryManager {
         for i in 0..depth {
              let val = unsafe { *self.stack.ptr.add(i) };
              self.mark_value(val);
+        }
+        for i in 0..self.enums.metas.len() {
+            let proto = self.enums.metas[i].proto;
+            self.mark_value(proto);
         }
     }
 
@@ -55,6 +60,16 @@ impl MemoryManager {
                 if self.object_pool.bitmap.get(handle as usize) && !self.object_pool.mark_bitmap.get(handle as usize) {
                     self.object_pool.mark_bitmap.set(handle as usize);
                     self.mark_object_children(handle);
+                }
+            },
+            value_type::ENUM => {
+                if value.is_enum_indirect() {
+                    if let Some((start, len)) = self.enums.mark(value.enum_slot()) {
+                        for i in 0..len {
+                            let elem = self.enums.slots[start + i];
+                            self.mark_value(elem);
+                        }
+                    }
                 }
             },
             _ => { }
