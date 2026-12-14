@@ -89,6 +89,12 @@ pub fn dyn_equal(a: DinoRef, b: DinoRef, a_type: u16, b_type: u16, memory: &mut 
         (value_type::FUNCTION, _) | (_, value_type::FUNCTION) => {
             return Ok(false);
         },
+        (value_type::ENUM, value_type::ENUM) => {
+            return Ok(a.as_enum_unchecked().eq(b.as_enum_unchecked(), memory));
+        },
+        (value_type::ENUM, _) | (_, value_type::ENUM) => {
+            return Ok(false);
+        },
         _ => {},
     }
     

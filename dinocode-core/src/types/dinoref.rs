@@ -20,6 +20,7 @@ use crate::{
         object::view::ObjectView,
         function::view::FunctionView,
         bigint::view::BigIntView,
+        r#enum::view::EnumView,
     },
 };
 
@@ -38,9 +39,12 @@ const TAG_NONE: u64      = 0xFFF5000000000000;
 const TAG_OBJECT: u64    = 0xFFF6000000000000;
 const TAG_FUNCTION: u64  = 0xFFF7000000000000;
 const TAG_SYMBOL: u64    = 0xFFF8000000000000;
+const TAG_ENUM: u64      = 0xFFF9000000000000;
 
 const FUNCTION_NATIVE_FLAG: u64 = 0x0000000000000001;
 const OBJECT_CLASS_FLAG: u64    = 0x0000000000000001;
+const ENUM_INDIRECT_FLAG: u64   = 0x0000800000000000;
+const ENUM_CTOR_FLAG: u64       = 0x0000400000000000;
 
 const EXPONENT_MASK: u64 = 0x7FF0000000000000;
 const PAYLOAD_32_MASK: u64 = 0x00000000FFFFFFFF;
@@ -64,6 +68,7 @@ pub mod value_type {
     pub const OBJECT: u16   = 0xFFF6;  // TAG_OBJECT   >> 48
     pub const FUNCTION: u16 = 0xFFF7;  // TAG_FUNCTION >> 48
     pub const SYMBOL: u16   = 0xFFF8;  // TAG_SYMBOL   >> 48
+    pub const ENUM: u16     = 0xFFF9;  // TAG_ENUM     >> 48
     pub const INT: u16 = 0xFFFF;       // INT_BASE_RANGE >> 48
 }
 
@@ -100,6 +105,15 @@ impl DinoRef {
     #[inline(always)] pub const fn class(offset: u32) -> Self { Self(TAG_OBJECT | ((offset as u64) << 1) | OBJECT_CLASS_FLAG) }
     #[inline(always)] pub const fn native_fn(offset: u32) -> Self { Self(TAG_FUNCTION | ((offset as u64) << 1) | FUNCTION_NATIVE_FLAG) }
     #[inline(always)] pub const fn function(offset: u32) -> Self { Self(TAG_FUNCTION | ((offset as u64) << 1)) }
+    #[inline(always)]
+    pub const fn enum_val(enum_id: u16, variant_id: u8, indirect: bool, slot: u32) -> Self {
+        let indirect_flag = if indirect { ENUM_INDIRECT_FLAG } else { 0 };
+        Self(TAG_ENUM | indirect_flag | (((enum_id as u64) & 0x3FFF) << 32) | ((variant_id as u64) << 24) | ((slot as u64) & 0x00FF_FFFF))
+    }
+    #[inline(always)]
+    pub const fn enum_constructor(enum_id: u16, variant_id: u8) -> Self {
+        Self(TAG_ENUM | ENUM_CTOR_FLAG | (((enum_id as u64) & 0x3FFF) << 32) | ((variant_id as u64) << 24))
+    }
 
     #[inline(always)] pub fn is_float(self) -> bool { self.0 <= MIN_TAGGED_VALUE }
     #[inline(always)] pub fn is_nan(self) -> bool { self.0 == Self::NAN.0 }
@@ -120,6 +134,9 @@ impl DinoRef {
     #[inline(always)] pub fn is_user_function(self) -> bool { (self.0 & TAG_NATIVE_FN_MASK) == TAG_FUNCTION_MASK }
     #[inline(always)] pub fn is_class(self) -> bool { (self.0 & TAG_CLASS_MASK) == TAG_CLASS_MASK }
     #[inline(always)] pub fn is_instance(self) -> bool { (self.0 & TAG_CLASS_MASK) == TAG_OBJECT_MASK }
+    #[inline(always)] pub fn is_enum(self) -> bool { (self.0 & TAG_CLEAR_MASK) == TAG_ENUM }
+    #[inline(always)] pub fn is_enum_indirect(self) -> bool { self.is_enum() && (self.0 & ENUM_INDIRECT_FLAG) != 0 }
+    #[inline(always)] pub fn is_enum_constructor(self) -> bool { self.is_enum() && (self.0 & ENUM_CTOR_FLAG) != 0 }
 
     // Convert
     #[inline(always)] pub fn as_float(self) -> f64 { f64::from_bits(self.0) }
@@ -135,6 +152,8 @@ impl DinoRef {
     #[inline(always)] pub fn as_object_unchecked(self) -> ObjectView { ObjectView::from_ref_unchecked(self) }
     #[inline(always)] pub fn as_function(self) -> Result<FunctionView, RuntimeError> { FunctionView::from_ref(self) }
     #[inline(always)] pub fn as_function_unchecked(self) -> FunctionView { FunctionView::from_ref_unchecked(self) }
+    #[inline(always)] pub fn as_enum(self) -> Result<EnumView, RuntimeError> { EnumView::from_ref(self) }
+    #[inline(always)] pub fn as_enum_unchecked(self) -> EnumView { EnumView::from_ref_unchecked(self) }
     #[inline(always)] pub fn as_index(self) -> usize { (self.0 & PAYLOAD_32_MASK) as usize }
 
     #[inline(always)]
@@ -203,6 +222,21 @@ impl DinoRef {
         (self.0 >> 1) as u32
     }
 
+    #[inline(always)]
+    pub fn enum_id(self) -> u16 {
+        ((self.0 >> 32) & 0x3FFF) as u16
+    }
+
+    #[inline(always)]
+    pub fn enum_variant_id(self) -> u8 {
+        ((self.0 >> 24) & 0xFF) as u8
+    }
+
+    #[inline(always)]
+    pub fn enum_slot(self) -> u32 {
+        (self.0 & 0x00FF_FFFF) as u32
+    }
+
     // Utilities
     #[inline(always)]
     pub fn decode_type(self) -> u16 {
@@ -225,6 +259,7 @@ impl DinoRef {
             value_type::NONE => "none",
             value_type::SYMBOL => "symbol",
             value_type::FUNCTION => "function",
+            value_type::ENUM => "enum",
             _ => "unknown",
         }
     }

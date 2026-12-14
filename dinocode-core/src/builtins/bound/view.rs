@@ -119,6 +119,6 @@ impl BoundFunctionView {
         }
 
         let func = func.as_function_unchecked();
-        func.virtual_call(args_start, total_args, runtime)
+        func.call(args_start, total_args, 0, runtime)
     }
 }

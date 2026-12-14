@@ -11,12 +11,15 @@
 
 use crate::{
     memory::{
-        heap::pool::allocator::ObjectPool,
         stack::{
             Stack,
             call_frames::CallStack,
         },
-        heap::arena::Arena,
+        heap::{
+            pool::ObjectPool,
+            arena::Arena,
+            enums::EnumPool,
+        },
     },
     types::UserFunction,
     native::{
@@ -30,6 +33,7 @@ use crate::{
 pub struct MemoryManager {
     pub arena: Arena,
     pub(crate) object_pool: ObjectPool,
+    pub enums: EnumPool,
     pub stack: Stack,
     pub call_stack: CallStack,
         
@@ -44,6 +48,7 @@ impl MemoryManager {
         let mut manager = Self {
             arena: Arena::new(),
             object_pool: ObjectPool::new(8192),
+            enums: EnumPool::new(),
             stack: Stack::new(8192),
             call_stack: CallStack::new(1024, 1000),
                         

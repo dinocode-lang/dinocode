@@ -20,7 +20,7 @@ use crate::{
     },
     types::{DinoRef, value_type, Symbol},
     errors::{Result, RuntimeError},
-    utils::hash::DinoHash,
+    utils::{hash::DinoHash, dinojson},
     runtime::context::Runtime,
     builtins::bound::view::BoundFunctionView,
 };
@@ -406,7 +406,7 @@ impl ObjectView {
         false
     }
 
-    pub fn call(&self, args_start: usize, args_count: usize, runtime: &mut Runtime) -> Result<DinoRef> {
+    pub fn call(&self, args_start: usize, args_count: usize, pop_n: usize, runtime: &mut Runtime) -> Result<DinoRef> {
         let (symbol, result) = if self.is_class {
             let raw_ref = self.as_class_ref();
             let instance = ObjectView::new_from_slice(raw_ref, &[], PROP_NORMAL, &mut runtime.memory)?;
@@ -419,34 +419,14 @@ impl ObjectView {
         
         if let Ok(method_ref) = self.get(symbol, &mut runtime.memory) {
             let method = method_ref.as_function_unchecked();
-            method.call(args_start, args_count, runtime)
+            method.call(args_start, args_count, pop_n, runtime)
         } else {
-            runtime.memory.stack.move_sp(args_start - 1);
+            runtime.memory.stack.move_sp(args_start - pop_n);
             unsafe { runtime.memory.stack.push_unchecked(result); }
             Ok(result)
         }
     }
 
-    pub fn virtual_call(&self, args_start: usize, args_count: usize, runtime: &mut Runtime) -> Result<DinoRef> {
-        let (symbol, result) = if self.is_class {
-            let raw_ref = self.as_class_ref();
-            let instance = ObjectView::new_from_slice(raw_ref, &[], PROP_NORMAL, &mut runtime.memory)?;
-            let instance_ref = instance.as_ref();
-            unsafe { runtime.memory.stack.set_unchecked(args_start, instance_ref); }
-            (Symbol::NEW, instance_ref)
-        } else {
-            (Symbol::CALL, DinoRef::NONE)
-        };
-        
-        if let Ok(method_ref) = self.get(symbol, &mut runtime.memory) {
-            let method = method_ref.as_function_unchecked();
-            method.virtual_call(args_start, args_count, runtime)
-        } else {
-            runtime.memory.stack.move_sp(args_start);
-            unsafe { runtime.memory.stack.push_unchecked(result); }
-            Ok(result)
-        }
-    }
 
     pub fn get_attr(&self, args_start: usize, runtime: &mut Runtime) -> Result<DinoRef> {
         let raw_ref = unsafe { runtime.memory.stack.get_unchecked(args_start) };
@@ -455,7 +435,7 @@ impl ObjectView {
         
         if flags.is_getter() {
             let func = value.as_function_unchecked();
-            return func.virtual_call(args_start, 1, runtime);
+            return func.call(args_start, 1, 0, runtime);
         }
 
         let value = if flags.is_from_prototype() && value.is_function() && !self.is_class {
@@ -470,5 +450,19 @@ impl ObjectView {
             runtime.memory.stack.push_unchecked(value);
         }
         Ok(value)
+    }
+
+    pub fn to_display_string(&self, memory: &MemoryManager) -> Result<String> {
+        let formatter = dinojson::DinoJsonFormatter::new(memory);
+        formatter.format_object(self)
+    }
+
+    #[inline(always)]
+    pub fn to_key_string(&self) -> String {
+        if self.is_class {
+            format!("[Class:{}]", self.id)
+        } else {
+            format!("[Object:{}]", self.id)
+        }
     }
 }

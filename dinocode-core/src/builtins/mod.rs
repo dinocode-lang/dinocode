@@ -11,6 +11,7 @@ pub mod time;
 pub mod math;
 pub mod r#type;
 pub mod bigint;
+pub mod r#enum;
 
 pub fn init_all() {
     io::init_io();
@@ -25,4 +26,5 @@ pub fn init_all() {
     time::init_time();
     math::init_math();
     r#type::init_type();
+    r#enum::init_enum();
 }
