@@ -13,6 +13,7 @@ dinocode-macros = { path = "../dinocode-macros" }
 
 # core
 dinocode-core = { path = "../dinocode-core" }
+dinocode-compiler = { path = "../dinocode-compiler" }
 dinocode-platform = { path = "../dinocode-platform" }
 thiserror = { workspace = true }
 colored = { workspace = true }
@@ -21,3 +22,6 @@ log = { workspace = true }
 # native functions
 paste = { workspace = true }
 
+[build-dependencies]
+dinocode-core = { path = "../dinocode-core" }
+dinocode-compiler = { path = "../dinocode-compiler" }

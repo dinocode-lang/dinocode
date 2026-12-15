@@ -10,9 +10,12 @@
 // ═══════════════════════════════════════════════════════════
 
 use dinocode_core::{
-    utils::value_pool::ValuePool,
+    utils::{
+        value_pool::ValuePool,
+        source_map::SourceMap,
+    },
     memory::MemoryManager,
-    utils::source_map::SourceMap,
+    native::bytecode::get_prefix,
     types::DinoRef,
 };
 use crate::compiler::parser::types::frames::{
@@ -56,11 +59,20 @@ pub struct ParserContext<'a> {
 
 impl<'a> ParserContext<'a> {
     pub fn new(tokens_len: usize, source: &'a str) -> Self {
+        let prefix = get_prefix();
+        let mut instructions = Vec::with_capacity(prefix.map_or(0, |p| p.instructions.len()) + tokens_len);
+        let mut memory_manager = MemoryManager::new();
+        let mut value_pool = ValuePool::with_capacity(tokens_len / 4);
+        if let Some(p) = prefix {
+            instructions.extend_from_slice(p.instructions);
+            value_pool.seed_prefix(p, &mut memory_manager);
+        }
+
         let mut ctx = Self {
-            instructions: Vec::with_capacity(tokens_len),
+            instructions,
             source_map: SourceMap::new(),
-            memory_manager: MemoryManager::new(),
-            value_pool: ValuePool::with_capacity(tokens_len / 4),
+            memory_manager,
+            value_pool,
             op_stack: Vec::with_capacity(32),
             cond_frames: Vec::with_capacity(8),
             logic_frames: Vec::with_capacity(8),

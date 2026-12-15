@@ -1,5 +1,7 @@
-pub mod shared;
-pub mod compiler;
+pub use dinocode_compiler::{
+    compiler,
+    shared,
+};
 pub mod interpreter;
 
 pub use interpreter::VirtualMachine;
