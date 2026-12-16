@@ -19,6 +19,7 @@ pub struct CondFrame {
     pub current_type: TokenType,
     pub loop_start: Option<usize>,
     pub temp_vars_to_cleanup: Vec<(u8, u32)>,
+    pub loop_key_var: Option<String>,
     pub expr_count: usize,
     pub count: usize,
     pub pop_at_end: bool,

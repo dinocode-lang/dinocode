@@ -40,6 +40,9 @@ pub fn opcode_name(op: u8) -> &'static str {
         FOR_ITER_RANGE => "FOR_ITER_RANGE",
         FOR_ITER_STRING => "FOR_ITER_STRING",
         FOR_DROP => "FOR_DROP",
+        FOR_ITER_ENUM => "FOR_ITER_ENUM",
+        FOR_INIT_KV => "FOR_INIT_KV",
+        FOR_ITER_OBJECT => "FOR_ITER_OBJECT",
         
         POP => "POP",
         POP_N => "POP_N",

@@ -13,7 +13,7 @@ use dinocode_core::types::{Instruction, opcode};
 use crate::{
     shared::types::{Token, TokenType as TT},
     compiler::parser::{
-        errors::{ParseError, ParseErrorType},
+        errors::ParseError,
         types::{ParserContext, frames::ClassFrame},
         core::Parser,
     },
@@ -26,9 +26,7 @@ impl Parser {
         i: usize,
         token: &Token,
     ) -> Result<usize, ParseError> {
-        let class_name = tokens.get(i + 1)
-            .and_then(|t| t.value.as_identifier())
-            .ok_or_else(|| ParseError::from_token(ParseErrorType::ExpectedIdentifier("class name"), token))?;
+        let class_name = Self::expect_ident_at(tokens, i + 1, token, "class name")?;
 
         ctx.value_pool.get_or_create_var_name(&class_name);
 
@@ -83,11 +81,7 @@ impl Parser {
         let is_nested = ctx.is_nested_class();
 
         if !is_nested {
-            ctx.value_pool.get_or_create_var_name(&c_name);
-            if let Some((op, idx)) = ctx.value_pool.get_var_assign_opcode(&c_name) {
-                ctx.emit(Instruction::new_raw(op, idx).0, Some(token));
-                ctx.emit(Instruction::simple_raw(opcode::POP).0, Some(token));
-            }
+            Self::emit_assign(ctx, &c_name, token);
         }
 
         ctx.class_frames.pop();

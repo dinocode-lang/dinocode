@@ -79,6 +79,7 @@ impl Parser {
             current_type: top.typ,
             loop_start: None,
             temp_vars_to_cleanup: Vec::new(),
+            loop_key_var: None,
             expr_count: ctx.counter.get(),
             count: 0,
             pop_at_end: false,

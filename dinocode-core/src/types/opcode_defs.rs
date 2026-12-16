@@ -37,6 +37,9 @@ pub mod opcode {
     pub const FOR_ITER_RANGE: u8 = 0x2A;
     pub const FOR_ITER_STRING: u8 = 0x2B;
     pub const FOR_DROP: u8 = 0x2C;
+    pub const FOR_ITER_ENUM: u8 = 0x2D;
+    pub const FOR_INIT_KV: u8 = 0x2E;
+    pub const FOR_ITER_OBJECT: u8 = 0x2F;
 
     pub const POP: u8 = 0x30;
     pub const POP_N: u8 = 0x31;

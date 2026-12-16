@@ -29,6 +29,7 @@ impl Parser {
             current_type: token.typ,
             loop_start: Some(loop_start),
             temp_vars_to_cleanup: Vec::new(),
+            loop_key_var: None,
             expr_count: 0,
             count: 0,
             pop_at_end: false,
@@ -43,29 +44,24 @@ impl Parser {
         i: usize,
         token: &Token,
     ) -> Result<usize, ParseError> {
-        let var_token = tokens.get(i + 1);
-        let var_name = match var_token {
-            Some(t) if matches!(t.typ, TT::Identifier) => t.value.as_identifier().ok_or_else(|| ParseError::from_token(
-                ParseErrorType::MissingTokenValue,
-                t
-            ))?,
-            _ => return Err(ParseError::new(
-                ParseErrorType::ExpectedIdentifier("identifier after 'for'"),
-                var_token.and_then(|t| t.line).unwrap_or(token.line.unwrap_or(1)),
-                var_token.and_then(|t| t.column).unwrap_or(token.column.unwrap_or(1))
-            )),
+        let first_var = Self::expect_ident_at(tokens, i + 1, token, "identifier after 'for'")?;
+
+        let (key_var, val_var, in_idx) = match tokens.get(i + 3) {
+            Some(t) if t.typ == TT::In => (None, first_var, i + 3),
+            Some(t) if t.typ == TT::Identifier => {
+                let second_var = Self::read_ident_value(t)?;
+                if !matches!(tokens.get(i + 5), Some(tok) if tok.typ == TT::In) {
+                    return Err(Self::expected_token_err("in", tokens.get(i + 5), token));
+                }
+                (Some(first_var), second_var, i + 5)
+            }
+            other => return Err(Self::expected_token_err("in", other, token)),
         };
 
-        let in_token = tokens.get(i + 3);   // TT::Comma, TT::In
-        if !matches!(in_token, Some(t) if matches!(t.typ, TT::In)) {
-            return Err(ParseError::new(
-                ParseErrorType::ExpectedToken("in"),
-                in_token.and_then(|t| t.line).unwrap_or(token.line.unwrap_or(1)),
-                in_token.and_then(|t| t.column).unwrap_or(token.column.unwrap_or(1))
-            ));
+        if let Some(ref k) = key_var {
+            ctx.value_pool.get_or_create_var_name(k);
         }
-
-        ctx.value_pool.get_or_create_var_name(&var_name);
+        ctx.value_pool.get_or_create_var_name(&val_var);
 
         ctx.cond_frames.push(CondFrame {
             cond_jump: None,
@@ -74,16 +70,17 @@ impl Parser {
             current_type: token.typ,
             loop_start: None,
             temp_vars_to_cleanup: Vec::new(),
+            loop_key_var: key_var,
             expr_count: 0,
             count: 0,
             pop_at_end: false,
         });
 
         let mut for_token = token.clone();
-        for_token.value = TokenValue::String(var_name);
+        for_token.value = TokenValue::String(val_var);
         ctx.op_stack.push(for_token);
 
-        Ok(i + 3)
+        Ok(in_idx)
     }
 
     pub fn handle_break_statement(ctx: &mut ParserContext, token: &Token) -> Result<(), ParseError> {
@@ -136,14 +133,17 @@ impl Parser {
     }
 
     pub fn enter_for_block(ctx: &mut ParserContext, top: &Token) -> Result<(), ParseError> {
-        // [target, index, limit, step]
+        // [target, index, limit, step, extra]
         let iter_var = ctx.value_pool.allocate_temp_var();
-        let _iter_idx = ctx.value_pool.allocate_temp_var();
-        let _iter_limit = ctx.value_pool.allocate_temp_var();
-        let _iter_step = ctx.value_pool.allocate_temp_var();
+        for _ in 0..4 {
+            ctx.value_pool.allocate_temp_var();
+        }
 
-        if let Some((_assign_opcode, iter_var_idx)) = ctx.value_pool.get_var_assign_opcode(&iter_var) {
-            ctx.emit(Instruction::new_raw(opcode::FOR_INIT, iter_var_idx).0, Some(top));
+        let key_var = ctx.cond_frames.last().and_then(|f| f.loop_key_var.clone());
+        let init_opcode = if key_var.is_some() { opcode::FOR_INIT_KV } else { opcode::FOR_INIT };
+
+        if let Some((_, iter_var_idx)) = ctx.value_pool.get_var_assign_opcode(&iter_var) {
+            ctx.emit(Instruction::new_raw(init_opcode, iter_var_idx).0, Some(top));
 
             if let Some(frame) = ctx.cond_frames.last_mut() {
                 frame.temp_vars_to_cleanup.push((opcode::FOR_DROP, iter_var_idx));
@@ -152,23 +152,22 @@ impl Parser {
 
         let loop_start = ctx.instructions.len();
 
-        if let Some((_access_opcode, iter_var_idx)) = ctx.value_pool.get_var_access_opcode(&iter_var) {
+        if let Some((_, iter_var_idx)) = ctx.value_pool.get_var_access_opcode(&iter_var) {
             ctx.emit(Instruction::new_raw(opcode::FOR_ITER, iter_var_idx).0, Some(top));
         }
 
         let exit_jump_idx = ctx.instructions.len();
         ctx.emit(Instruction::new_raw(opcode::JUMP_IF_NOT, 0).0, Some(top));
 
-        let var_name = top.value.as_str().ok_or_else(|| ParseError::from_token(
-            ParseErrorType::MissingTokenValue,
-            top
-        ))?.to_string();
-        ctx.value_pool.get_or_create_var_name(&var_name);
-
-        if let Some((assign_opcode, var_idx)) = ctx.value_pool.get_var_assign_opcode(&var_name) {
-            ctx.emit(Instruction::new_raw(assign_opcode, var_idx).0, Some(top));
-            ctx.emit(Instruction::simple_raw(opcode::POP).0, Some(top));
+        if let Some(key_name) = key_var {
+            Self::emit_assign(ctx, &key_name, top);
         }
+
+        let val_name = top.value.as_str().ok_or_else(|| ParseError::from_token(
+            ParseErrorType::MissingTokenValue,
+            top,
+        ))?.to_string();
+        Self::emit_assign(ctx, &val_name, top);
 
         if let Some(frame) = ctx.cond_frames.last_mut() {
             frame.loop_start = Some(loop_start);

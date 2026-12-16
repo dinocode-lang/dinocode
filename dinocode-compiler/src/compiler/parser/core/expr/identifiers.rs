@@ -46,10 +46,7 @@ impl Parser {
         token: &Token,
     ) -> Result<usize, ParseError> {
         if ctx.is_object_depth() && ctx.counter.is_even() {
-            let identifier = token.value.as_identifier().ok_or_else(|| ParseError::from_token(
-                ParseErrorType::MissingTokenValue,
-                token
-            ))?;
+            let identifier = Self::read_ident_value(token)?;
             let const_idx = ctx.value_pool.get_or_create_key(&identifier, token.is_backtick, &mut ctx.memory_manager);
             ctx.emit(Instruction::new_raw(opcode::LOAD_CONST, const_idx).0, Some(token));
         } else {
@@ -124,10 +121,7 @@ impl Parser {
         main: bool,
         ctx: &mut ParserContext
     ) -> Result<(bool, bool), ParseError> {
-        let identifier = token.value.as_identifier().ok_or_else(|| ParseError::from_token(
-            ParseErrorType::MissingTokenValue,
-            token
-        ))?;
+        let identifier = Self::read_ident_value(token)?;
         
         let mut is_call = false;
         let is_dollar_start = matches!(token.typ, TT::DollarCall);

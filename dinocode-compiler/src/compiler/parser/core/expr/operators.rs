@@ -210,18 +210,7 @@ impl Parser {
             return Err(ParseError::from_token(ParseErrorType::UnexpectedToken("unexpected 'is' operator"), token));
         }
 
-        let next_token = tokens.get(i + 1).ok_or_else(|| {
-            ParseError::from_token(ParseErrorType::ExpectedIdentifier("type identifier after 'as'"), token)
-        })?;
-
-        if !matches!(next_token.typ, TT::Identifier) {
-            return Err(ParseError::from_token(ParseErrorType::ExpectedIdentifier("type identifier after 'as'"), next_token));
-        }
-
-        let type_identifier = next_token.value.as_identifier().ok_or_else(|| ParseError::from_token(
-            ParseErrorType::MissingTokenValue,
-            next_token
-        ))?;
+        let type_identifier = Self::expect_ident_at(tokens, i + 1, token, "type identifier after 'as'")?;
         
         match ctx.type_resolver.resolve_type(&type_identifier) {
             Some(type_index) => {
@@ -240,7 +229,7 @@ impl Parser {
                         name: type_identifier.clone(),
                         suggestion 
                     },
-                    next_token
+                    &tokens[i + 1]
                 ))
             }
         }
