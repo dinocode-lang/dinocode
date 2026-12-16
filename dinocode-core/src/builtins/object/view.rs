@@ -347,6 +347,27 @@ impl ObjectView {
     }
 
     #[inline(always)]
+    pub fn capacity(&self, memory: &MemoryManager) -> u32 {
+        let slot = memory.object_pool.get_slot(self.id);
+        unsafe { slot.data.object.capacity }
+    }
+
+    #[inline(always)]
+    pub fn entry_at(&self, idx: u32, memory: &MemoryManager) -> Option<(DinoRef, DinoRef)> {
+        let slot = memory.object_pool.get_slot(self.id);
+        unsafe {
+            let object = &slot.data.object;
+            if idx < object.capacity {
+                let entry = &*object.entries.add(idx as usize);
+                if entry.key != 0 {
+                    return Some((DinoRef::from_raw(entry.key), entry.value));
+                }
+            }
+        }
+        None
+    }
+
+    #[inline(always)]
     pub fn clear(&self, memory: &mut MemoryManager) {
         let slot = memory.object_pool.get_slot_mut(self.id);
         unsafe {

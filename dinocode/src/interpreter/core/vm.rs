@@ -266,9 +266,10 @@ impl VirtualMachine {
                     }
                 },
                 
-                opcode::FOR_INIT => {
+                opcode::FOR_INIT | opcode::FOR_INIT_KV => {
                     let var_idx = payload as u32;
-                    let next_opcode = try_vm!(iterators::for_init(&mut self.memory, var_idx));
+                    let with_kv = op == opcode::FOR_INIT_KV;
+                    let next_opcode = try_vm!(iterators::for_init(&mut self.memory, var_idx, with_kv));
                     
                     let next_ip = ip + 1;
                     if next_ip < len {
@@ -307,6 +308,24 @@ impl VirtualMachine {
                         continue;
                     }
                 },
+
+                opcode::FOR_ITER_ENUM => {
+                    let var_idx = payload as u32;
+                    let has_more = try_vm!(iterators::for_iter_enum(&mut self.memory, var_idx));
+                    if has_more {
+                        ip += 2;    // Skip JUMP_IF_NOT
+                        continue;
+                    }
+                },
+
+                opcode::FOR_ITER_OBJECT => {
+                    let var_idx = payload as u32;
+                    let has_more = try_vm!(iterators::for_iter_object(&mut self.memory, var_idx));
+                    if has_more {
+                        ip += 2;    // Skip JUMP_IF_NOT
+                        continue;
+                    }
+                },
                 
                 opcode::FOR_DROP => {
                     let var_idx = payload as u32;
@@ -314,11 +333,13 @@ impl VirtualMachine {
                     // var_idx + 1: current index
                     // var_idx + 2: limit/count
                     // var_idx + 3: step
+                    // var_idx + 4: extra/flags
                     unsafe {
                         self.memory.stack.set_local_unchecked(var_idx, DinoRef::NONE);
                         self.memory.stack.set_local_unchecked(var_idx + 1, DinoRef::NONE);
                         self.memory.stack.set_local_unchecked(var_idx + 2, DinoRef::NONE);
                         self.memory.stack.set_local_unchecked(var_idx + 3, DinoRef::NONE);
+                        self.memory.stack.set_local_unchecked(var_idx + 4, DinoRef::NONE);
                     }
                 },
                 
