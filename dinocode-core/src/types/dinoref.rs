@@ -266,7 +266,7 @@ impl DinoRef {
     
     #[inline(always)] pub fn payload(self) -> u64 { self.0 & PAYLOAD_48_MASK }
     #[inline(always)] pub fn raw(self) -> u64 { self.0 }
-    #[inline(always)] pub fn from_raw(raw: u64) -> Self { Self(raw) }
+    #[inline(always)] pub const fn from_raw(raw: u64) -> Self { Self(raw) }
 
     #[inline(always)]
     pub fn with_payload(self, new_payload: u64) -> Self {

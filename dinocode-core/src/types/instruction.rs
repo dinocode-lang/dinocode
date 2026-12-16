@@ -26,14 +26,14 @@ impl Instruction {
     const MASK_PAYLOAD: u32 = !Self::MASK_OP;
 
     #[inline(always)]
-    pub fn new_raw(opcode: u8, payload: u32) -> Self {
+    pub const fn new_raw(opcode: u8, payload: u32) -> Self {
         debug_assert!(payload <= Self::MASK_PAYLOAD, "Payload too large for instruction");
         let raw = ((opcode as u32) << Self::SHIFT_OP) | (payload & Self::MASK_PAYLOAD);
         Instruction(raw)
     }
 
     #[inline(always)]
-    pub fn simple_raw(opcode: u8) -> Self {
+    pub const fn simple_raw(opcode: u8) -> Self {
         Self::new_raw(opcode, 0)
     }
 

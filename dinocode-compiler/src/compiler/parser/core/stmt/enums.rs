@@ -26,12 +26,7 @@ impl Parser {
         i: usize,
         token: &Token,
     ) -> Result<usize, ParseError> {
-        let name = tokens.get(i + 1)
-            .and_then(|t| t.value.as_identifier())
-            .ok_or_else(|| ParseError::from_token(
-                ParseErrorType::ExpectedIdentifier("enum name"),
-                tokens.get(i + 1).unwrap_or(token),
-            ))?;
+        let name = Self::expect_ident_at(tokens, i + 1, token, "enum name")?;
 
         ctx.value_pool.get_or_create_var_name(&name);
 
@@ -165,11 +160,7 @@ impl Parser {
         ctx.emit(Instruction::new_raw(opcode::MAKE_ENUM, payload).0, Some(token));
 
         if !ctx.is_class_depth() {
-            ctx.value_pool.get_or_create_var_name(&ef.name);
-            if let Some((op, idx)) = ctx.value_pool.get_var_assign_opcode(&ef.name) {
-                ctx.emit(Instruction::new_raw(op, idx).0, Some(token));
-                ctx.emit(Instruction::simple_raw(opcode::POP).0, Some(token));
-            }
+            Self::emit_assign(ctx, &ef.name, token);
         }
 
         Ok(true)

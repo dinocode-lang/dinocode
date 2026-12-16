@@ -129,10 +129,7 @@ impl Parser {
         token: &Token,
     ) -> Result<usize, ParseError> {
         let is_method = ctx.is_class_depth() || ctx.is_enum_depth();
-
-        let func_name = tokens.get(i + 1)
-            .and_then(|t| t.value.as_identifier())
-            .ok_or_else(|| ParseError::from_token(ParseErrorType::ExpectedIdentifier("function name"), token))?;
+        let func_name = Self::expect_ident_at(tokens, i + 1, token, "function name")?;
 
         let is_main = func_name == "main";
         let is_global = ctx.depth == 0;
@@ -248,13 +245,9 @@ impl Parser {
         ctx.emit(Instruction::new_raw(opcode::LOAD_CONST, const_idx).0, Some(token));
 
         if !in_class {
-            ctx.value_pool.get_or_create_var_name(&func_name);
-            if let Some((assign_opcode, idx)) = ctx.value_pool.get_var_assign_opcode(&func_name) {
-                ctx.emit(Instruction::new_raw(assign_opcode, idx).0, Some(token));
-            } else {
+            if !Self::emit_assign(ctx, &func_name, token) {
                 return Err(ParseError::new(ParseErrorType::FunctionResolutionError("Failed to resolve function variable scope after creation"), 1, 1));
             }
-            ctx.emit(Instruction::simple_raw(opcode::POP).0, Some(token));
         }
 
         ctx.function_def_frames.pop();
