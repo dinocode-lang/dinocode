@@ -2,6 +2,7 @@
 members = [
     "dinocode-cli",
     "dinocode",
+    "dinocode-compiler",
     "dinocode-macros",
     "dinocode-core",
     "dinocode-wasm",

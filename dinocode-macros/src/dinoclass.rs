@@ -28,12 +28,12 @@ pub fn dinoclass(attr: TokenStream, item: TokenStream) -> TokenStream {
             static mut [<_DINOCLASS_BOOTSTRAP_IDX_ #struct_name>]: u32 = u32::MAX;
             #[allow(non_upper_case_globals)]
             static [<_DINOCLASS_METHODS_ #struct_name>]: std::sync::OnceLock<
-                Vec<(&'static str, u32, u8)>
+                Vec<(&'static str, crate::types::DinoRef, u8)>
             > = std::sync::OnceLock::new();
 
             #[allow(non_upper_case_globals)]
             static [<_DINOCLASS_SYMBOLS_ #struct_name>]: std::sync::OnceLock<
-                Vec<(crate::types::DinoRef, u32, u8)>
+                Vec<(crate::types::DinoRef, crate::types::DinoRef, u8)>
             > = std::sync::OnceLock::new();
 
             #[allow(non_upper_case_globals)]
@@ -59,15 +59,13 @@ pub fn dinoclass(attr: TokenStream, item: TokenStream) -> TokenStream {
                 let class = ObjectView::new_from_slice(proto, &[], PROP_PROTOTYPE, &mut runtime.memory)?;
                 paste::paste! {
                     if let Some(methods) = [<_DINOCLASS_METHODS_ #struct_name>].get() {
-                        for &(method_name_raw, id, prop_flags) in methods {
+                        for &(method_name_raw, val, prop_flags) in methods {
                             let key = crate::builtins::string::view::StringView::new_const(method_name_raw, &mut runtime.memory).as_ref();
-                            let val = crate::types::DinoRef::native_fn(id);
                             class.set(key, val, prop_flags, &mut runtime.memory)?;
                         }
                     }
                     if let Some(symbols) = [<_DINOCLASS_SYMBOLS_ #struct_name>].get() {
-                        for &(sym_key, id, prop_flags) in symbols {
-                            let val = crate::types::DinoRef::native_fn(id);
+                        for &(sym_key, val, prop_flags) in symbols {
                             class.set(sym_key, val, prop_flags, &mut runtime.memory)?;
                         }
                     }

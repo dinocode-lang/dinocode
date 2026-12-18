@@ -6,4 +6,10 @@ pub mod interpreter;
 
 pub use interpreter::VirtualMachine;
 pub use dinocode_macros::dinof;
-pub use dinocode_core::init;
+
+include!(concat!(env!("OUT_DIR"), "/builtins.rs"));
+
+pub fn init() {
+    dinocode_core::native::bytecode::set_bytecode(&BYTECODE);
+    dinocode_core::init();
+}

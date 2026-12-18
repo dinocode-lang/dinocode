@@ -96,6 +96,7 @@ pub fn dinomethods(_attr: TokenStream, item: TokenStream) -> TokenStream {
             let mut is_symbol = false;
             let mut custom_symbol_name = None;
             let mut keep_method_name = false;
+            let mut dino_body_key: Option<String> = None;
             for attr in &method.attrs {
                 if attr.path().is_ident("symbol") {
                     is_symbol = true;
@@ -109,6 +110,10 @@ pub fn dinomethods(_attr: TokenStream, item: TokenStream) -> TokenStream {
                         }
                         Ok(())
                     });
+                } else if attr.path().is_ident("dino_body") {
+                    if let Ok(lit) = attr.parse_args::<syn::LitStr>() {
+                        dino_body_key = Some(lit.value());
+                    }
                 }
             }
             
@@ -133,15 +138,43 @@ pub fn dinomethods(_attr: TokenStream, item: TokenStream) -> TokenStream {
             let prop_flags: u8 = if is_getter { 0x01 } else { 0 } | if is_setter { 0x02 } else { 0 };
             let prop_flags = prop_flags | 0x04; // PROP_PROTOTYPE
             
+            if let Some(body_key) = dino_body_key {
+                let mut body_push = quote! {};
+                if is_symbol {
+                    body_push.extend(quote! {
+                        let sym_val = crate::types::Symbol::from_name(#sym_name_str).unwrap_or_else(|| panic!("Invalid symbol name: {}", #sym_name_str));
+                        _symbols.push((sym_val, _fn_ref, #prop_flags));
+                    });
+                } else {
+                    body_push.extend(quote! {
+                        _methods.push((#method_key, _fn_ref, #prop_flags));
+                    });
+                }
+                if keep_method_name {
+                    body_push.extend(quote! {
+                        _methods.push((#method_key_alias, _fn_ref, #prop_flags));
+                    });
+                }
+                generated_methods.push(quote! {
+                    {
+                        let _fn_ref = const {
+                            crate::types::DinoRef::function(crate::native::bytecode::resolve_fn_id(#body_key))
+                        };
+                        #body_push
+                    }
+                });
+                continue;
+            }
+
             let mut push_logic = quote! {};
             if is_symbol {
                 push_logic.extend(quote! {
                     let sym_val = crate::types::Symbol::from_name(#sym_name_str).unwrap_or_else(|| panic!("Invalid symbol name: {}", #sym_name_str));
-                    _symbols.push((sym_val, _id, #prop_flags));
+                    _symbols.push((sym_val, crate::types::DinoRef::native_fn(_id), #prop_flags));
                 });
             } else {
                 push_logic.extend(quote! {
-                    _methods.push((#method_key, _id, #prop_flags));
+                    _methods.push((#method_key, crate::types::DinoRef::native_fn(_id), #prop_flags));
                 });
             }
 
@@ -155,7 +188,7 @@ pub fn dinomethods(_attr: TokenStream, item: TokenStream) -> TokenStream {
                             wrapper_alias,
                             #flags
                         );
-                        _methods.push((#method_key_alias, _id, #prop_flags));
+                        _methods.push((#method_key_alias, crate::types::DinoRef::native_fn(_id), #prop_flags));
                     }
                 });
             }
@@ -178,7 +211,7 @@ pub fn dinomethods(_attr: TokenStream, item: TokenStream) -> TokenStream {
                                 #self_ty::#method_name,
                                 #flags
                             );
-                            _methods.push((#method_key_alias, _id, #prop_flags));
+                            _methods.push((#method_key_alias, crate::types::DinoRef::native_fn(_id), #prop_flags));
                         }
                     });
                 } else {
@@ -326,8 +359,8 @@ pub fn dinomethods(_attr: TokenStream, item: TokenStream) -> TokenStream {
             #[doc(hidden)]
             #[allow(non_snake_case)]
             pub fn [<_dinoclass_init_methods_ #struct_name_ident>]() {
-                let mut _methods: Vec<(&'static str, u32, u8)> = Vec::new();
-                let mut _symbols: Vec<(crate::types::DinoRef, u32, u8)> = Vec::new();
+                let mut _methods: Vec<(&'static str, crate::types::DinoRef, u8)> = Vec::new();
+                let mut _symbols: Vec<(crate::types::DinoRef, crate::types::DinoRef, u8)> = Vec::new();
                 let mut _props: Vec<(&'static str, crate::types::DinoRef, u8)> = Vec::new();
                 let mut _keys: Vec<(&'static str, fn(crate::types::DinoRef))> = Vec::new();
                 #(#generated_methods)*
@@ -360,6 +393,7 @@ pub fn dinomethod(_attr: TokenStream, item: TokenStream) -> TokenStream {
             let mut is_symbol = false;
             let mut custom_symbol_name = None;
             let mut keep_method_name = false;
+            let mut dino_body_key: Option<String> = None;
             for attr in &method.attrs {
                 if attr.path().is_ident("symbol") {
                     is_symbol = true;
@@ -373,6 +407,10 @@ pub fn dinomethod(_attr: TokenStream, item: TokenStream) -> TokenStream {
                         }
                         Ok(())
                     });
+                } else if attr.path().is_ident("dino_body") {
+                    if let Ok(lit) = attr.parse_args::<syn::LitStr>() {
+                        dino_body_key = Some(lit.value());
+                    }
                 }
             }
             
@@ -385,6 +423,34 @@ pub fn dinomethod(_attr: TokenStream, item: TokenStream) -> TokenStream {
 
             let method_key: String = method_name.to_string().to_lowercase();
             let method_key_alias: String = method_name.to_string().to_lowercase();
+
+            if let Some(body_key) = dino_body_key {
+                let mut body_push = quote! {};
+                if is_symbol {
+                    body_push.extend(quote! {
+                        let sym_val = crate::types::Symbol::from_name(#sym_name_str).unwrap_or_else(|| panic!("Invalid symbol name: {}", #sym_name_str));
+                        _symbols.push((sym_val, _fn_ref, 0x04));
+                    });
+                } else {
+                    body_push.extend(quote! {
+                        _methods.push((#method_key, _fn_ref, 0x04));
+                    });
+                }
+                if keep_method_name {
+                    body_push.extend(quote! {
+                        _methods.push((#method_key_alias, _fn_ref, 0x04));
+                    });
+                }
+                generated_methods.push(quote! {
+                    {
+                        let _fn_ref = const {
+                            crate::types::DinoRef::function(crate::native::bytecode::resolve_fn_id(#body_key))
+                        };
+                        #body_push
+                    }
+                });
+                continue;
+            }
             
             let mut param_names = Vec::new();
             let mut arg_processing = Vec::new();
@@ -442,11 +508,11 @@ pub fn dinomethod(_attr: TokenStream, item: TokenStream) -> TokenStream {
             if is_symbol {
                 push_logic.extend(quote! {
                     let sym_val = crate::types::Symbol::from_name(#sym_name_str).unwrap_or_else(|| panic!("Invalid symbol name: {}", #sym_name_str));
-                    _symbols.push((sym_val, _id, 0x04)); // PROP_PROTOTYPE
+                    _symbols.push((sym_val, crate::types::DinoRef::native_fn(_id), 0x04)); // PROP_PROTOTYPE
                 });
             } else {
                 push_logic.extend(quote! {
-                    _methods.push((#method_key, _id, 0x04)); // PROP_PROTOTYPE
+                    _methods.push((#method_key, crate::types::DinoRef::native_fn(_id), 0x04)); // PROP_PROTOTYPE
                 });
             }
 
@@ -460,7 +526,7 @@ pub fn dinomethod(_attr: TokenStream, item: TokenStream) -> TokenStream {
                             wrapper_alias,
                             1
                         );
-                        _methods.push((#method_key_alias, _id, 0x04)); // PROP_PROTOTYPE
+                        _methods.push((#method_key_alias, crate::types::DinoRef::native_fn(_id), 0x04)); // PROP_PROTOTYPE
                     }
                 });
             }
@@ -532,8 +598,8 @@ pub fn dinomethod(_attr: TokenStream, item: TokenStream) -> TokenStream {
             #[doc(hidden)]
             #[allow(non_snake_case)]
             pub fn [<_dinoclass_init_methods_ #struct_name_ident>]() {
-                let mut _methods: Vec<(&'static str, u32, u8)> = Vec::new();
-                let mut _symbols: Vec<(crate::types::DinoRef, u32, u8)> = Vec::new();
+                let mut _methods: Vec<(&'static str, crate::types::DinoRef, u8)> = Vec::new();
+                let mut _symbols: Vec<(crate::types::DinoRef, crate::types::DinoRef, u8)> = Vec::new();
                 #(#generated_methods)*
                 let _ = [<_DINOCLASS_METHODS_ #struct_name_ident>].set(_methods);
                 let _ = [<_DINOCLASS_SYMBOLS_ #struct_name_ident>].set(_symbols);
