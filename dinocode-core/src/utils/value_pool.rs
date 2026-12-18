@@ -14,7 +14,11 @@ use super::suggestions::suggest_best_match;
 use crate::{
     memory::MemoryManager,
     types::{DinoRef, opcode, UserFunction, Symbol},
-    native::{get_native_registry, registry::get_bootstrap_global_index},
+    native::{
+        get_native_registry,
+        registry::get_bootstrap_global_index,
+        bytecode::BuiltinBytecode,
+    },
     builtins::{
         string::view::StringView,
         bigint::view::BigIntView,
@@ -133,6 +137,17 @@ impl ValuePool {
     pub fn get_or_create_function(&mut self, function_id: u32) -> u32 {
         let dinoref = DinoRef::function(function_id);
         self.add_to_const_pool(dinoref)
+    }
+
+    pub fn seed_bytecode(&mut self, bytecode: &BuiltinBytecode, memory: &mut MemoryManager) {
+        self.const_pool.extend_from_slice(bytecode.consts);
+        for &(idx, s) in bytecode.const_strings {
+            self.const_pool[idx as usize] = StringView::new_const(s, memory).as_ref();
+        }
+        for (idx, &dref) in self.const_pool.iter().enumerate() {
+            self.dinoref_to_const_index.entry(dref).or_insert(idx as u32);
+        }
+        self.functions.extend_from_slice(bytecode.functions);
     }
 
     pub fn add_to_const_pool(&mut self, dinoref: DinoRef) -> u32 {

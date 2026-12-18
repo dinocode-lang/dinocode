@@ -50,3 +50,8 @@ pub fn symbol(_attr: TokenStream, item: TokenStream) -> TokenStream {
 pub fn symbol_id(_attr: TokenStream, item: TokenStream) -> TokenStream {
     symbol_id::symbol_id(_attr, item)
 }
+
+#[proc_macro_attribute]
+pub fn dino_body(_attr: TokenStream, item: TokenStream) -> TokenStream {
+    attributes::dino_body(_attr, item)
+}

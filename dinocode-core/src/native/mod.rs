@@ -1,3 +1,4 @@
+pub mod bytecode;
 pub mod conversions;
 pub mod registry;
 
