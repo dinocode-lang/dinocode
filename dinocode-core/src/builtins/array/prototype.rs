@@ -14,6 +14,7 @@ use crate::{
     errors::{Result, RuntimeError},
 };
 use dinocode_macros::{
+    dino_body,
     dinoclass,
     dinomethods,
     raw,
@@ -123,6 +124,7 @@ impl Array {
 
     #[raw]
     #[symbol(name="in", alias)]
+    #[dino_body("shared/dino/seq_contains_from", fallback)]
     pub fn contains(runtime: &mut Runtime, args_start: usize, args_count: usize) -> Result<DinoRef> {
         if args_count < 2 {
             return Err(RuntimeError::MissingArgument { func: "contains", expected: 1, got: args_count - 1 });
@@ -134,6 +136,9 @@ impl Array {
             )
         };
         let array = this.as_array()?;
-        Ok(DinoRef::bool(array.contains(value, &runtime.memory)))
+        match array.try_contains(value, &runtime.memory) {
+            Ok(found) => Ok(DinoRef::bool(found)),
+            Err(idx) => dino_fallback!(DinoRef::int(idx as i64)),
+        }
     }
 }

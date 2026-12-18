@@ -56,11 +56,44 @@ impl FunctionView {
         }
     }
 
+    #[cold]
+    #[inline(never)]
+    fn call_fallback(
+        fallback_id: u32,
+        sp_before: usize,
+        args_start: usize,
+        args_count: usize,
+        pop_n: usize,
+        runtime: &mut Runtime,
+    ) -> Result<DinoRef> {
+        let extra_args = runtime.memory.stack.depth().saturating_sub(sp_before);
+        let fallback_args_count = args_count + extra_args;
+        if let Some(func) = runtime.functions.get(fallback_id as usize) {
+            let start_ip = func.start_ip;
+            runtime.memory.call_stack.push(
+                (*runtime.ip + 1) as u32,
+                fallback_id,
+                func,
+                args_start,
+                fallback_args_count,
+                pop_n as u8,
+                &mut runtime.memory.stack,
+            )?;
+            *runtime.ip = start_ip as usize - 1;
+            Ok(DinoRef::NONE)
+        } else {
+            Err(RuntimeError::FunctionNotFound)
+        }
+    }
+
     #[inline(always)]
     pub fn call(&self, args_start: usize, args_count: usize, pop_n: usize, runtime: &mut Runtime) -> Result<DinoRef> {
         if self.is_native {
             let sp_before = runtime.memory.stack.depth();
             let res = call_native_function(runtime, self.id, args_start, args_count)?;
+            if let Some(fallback_id) = runtime.fallback_fn.take() {
+                return Self::call_fallback(fallback_id, sp_before, args_start, args_count, pop_n, runtime);
+            }
             if runtime.memory.stack.depth() == sp_before {
                 runtime.memory.stack.move_sp(args_start - pop_n);
                 unsafe { runtime.memory.stack.push_unchecked(res) };

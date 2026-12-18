@@ -1,0 +1,18 @@
+:seq_eq self other
+  for i v in self
+    if v != other[i]
+      return false
+  return true
+
+:seq_ne self other
+  for i v in self
+    if v != other[i]
+      return true
+  return false
+
+:seq_contains_from self target start
+  for i in start..self.len
+    if self[i] == target
+      return true
+  return false
+

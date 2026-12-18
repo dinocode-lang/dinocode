@@ -17,7 +17,10 @@ use crate::{
     types::{DinoRef, value_type},
     errors::{Result, RuntimeError},
     builtins::array::prototype::Array,
-    utils::dinojson,
+    utils::{
+        dinojson,
+        fast_ops,
+    },
 };
 use std::{
     ptr::{write, read},
@@ -218,6 +221,22 @@ impl ArrayView {
             }
         }
         false
+    }
+
+    pub fn try_contains(&self, value: DinoRef, memory: &MemoryManager) -> std::result::Result<bool, usize> {
+        let slot = memory.object_pool.get_slot(self.0);
+        unsafe {
+            let array = &slot.data.array;
+            for i in 0..array.count {
+                let element = read(array.elements.add(i as usize));
+                match fast_ops::eq(element, value, memory) {
+                    Some(true) => return Ok(true),
+                    Some(false) => {}
+                    None => return Err(i as usize),
+                }
+            }
+        }
+        Ok(false)
     }
 
     pub fn to_display_string(&self, memory: &MemoryManager) -> Result<String> {
