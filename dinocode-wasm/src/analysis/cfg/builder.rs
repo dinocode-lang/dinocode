@@ -24,11 +24,8 @@ use dinocode_core::types::opcode_defs::opcode::{
     POP,
     INPUT,
     FOR_INIT,
+    FOR_INIT_KV,
     CALL,
-    FOR_ITER,
-    FOR_ITER_ARRAY,
-    FOR_ITER_RANGE,
-    FOR_ITER_STRING,
     FOR_DROP,
     LOAD_CONST,
     GET_GLOBAL,
@@ -44,6 +41,7 @@ use crate::analysis::helpers::{
     is_print_call,
     get_source_range,
     get_print_ref,
+    user_offsets,
 };
 use super::types::{
     CFGNode,
@@ -56,6 +54,7 @@ use super::helpers::{
     get_next_leader,
     find_raw_successor,
     is_helper_node,
+    is_for_iter_opcode,
 };
 
 pub fn build_cfg(info: &BytecodeInfo, source: &str) -> ControlFlowGraph {
@@ -73,7 +72,11 @@ pub fn build_cfg(info: &BytecodeInfo, source: &str) -> ControlFlowGraph {
         function_ref: Option<u64>,
     }
 
+    let (user_start_ip, user_start_fn, _) = user_offsets(info);
+    let user_start_ip = user_start_ip as u32;
+
     let dyn_functions: Vec<FunctionEntry> = info.functions.iter().enumerate()
+        .skip(user_start_fn)
         .filter(|(_, f)| f.start_ip > 0)
         .map(|(i, f)| {
             let jump_ip = f.start_ip - 1;
@@ -93,9 +96,9 @@ pub fn build_cfg(info: &BytecodeInfo, source: &str) -> ControlFlowGraph {
      */
     let mut global_functions = BTreeMap::new();
     let mut local_functions = BTreeMap::new();
-    for (i, instr) in info.instructions.iter().enumerate() {
+    for (i, instr) in info.instructions.iter().enumerate().skip(user_start_ip as usize) {
         if instr.opcode == SET_GLOBAL || instr.opcode == SET_LOCAL {
-            if i > 0 {
+            if i > user_start_ip as usize {
                 let prev = &info.instructions[i - 1];
                 if prev.opcode == LOAD_CONST {
                     if let Some(c) = info.constants.get(prev.operand as usize) {
@@ -116,15 +119,15 @@ pub fn build_cfg(info: &BytecodeInfo, source: &str) -> ControlFlowGraph {
 
     let mut potential_leaders = BTreeSet::new();
 
-    if !info.instructions.is_empty() {
-        potential_leaders.insert(0);
+    if user_start_ip < info.instruction_count {
+        potential_leaders.insert(user_start_ip);
     }
 
     for func in &dyn_functions {
         potential_leaders.insert(func.start_ip);
     }
     
-    for instr in &info.instructions {
+    for instr in info.instructions.iter().skip(user_start_ip as usize) {
         match instr.opcode {
             JUMP | JUMP_IF | JUMP_IF_NOT => {
                 potential_leaders.insert(instr.operand);
@@ -142,8 +145,8 @@ pub fn build_cfg(info: &BytecodeInfo, source: &str) -> ControlFlowGraph {
     }
     
     let mut leaders = BTreeSet::new();
-    if !info.instructions.is_empty() {
-        leaders.insert(0);
+    if user_start_ip < info.instruction_count {
+        leaders.insert(user_start_ip);
     }
     for &ip in &potential_leaders {
         leaders.insert(ip);
@@ -322,8 +325,8 @@ pub fn build_cfg(info: &BytecodeInfo, source: &str) -> ControlFlowGraph {
                                 called_function_ref = found_ref;
                             }
                         }
-                        FOR_INIT => has_for_init = true,
-                        FOR_ITER | FOR_ITER_ARRAY | FOR_ITER_RANGE | FOR_ITER_STRING => has_for_iter = true,
+                        FOR_INIT | FOR_INIT_KV => has_for_init = true,
+                        op if is_for_iter_opcode(op) => has_for_iter = true,
                         JUMP_IF | JUMP_IF_NOT => has_condition = true,
                         /*
                          * Return node classification
@@ -509,9 +512,7 @@ pub fn build_cfg(info: &BytecodeInfo, source: &str) -> ControlFlowGraph {
     for (&_line, ids) in &line_to_ids {
         let has_loop_iter = ids.iter().any(|&id| {
             if let Some(node) = nodes_map.get(&id) {
-                node.instructions.iter().any(|instr| {
-                    matches!(instr.opcode, FOR_ITER | FOR_ITER_ARRAY | FOR_ITER_RANGE | FOR_ITER_STRING)
-                })
+                node.instructions.iter().any(|instr| is_for_iter_opcode(instr.opcode))
             } else {
                 false
             }
@@ -522,9 +523,7 @@ pub fn build_cfg(info: &BytecodeInfo, source: &str) -> ControlFlowGraph {
         for &id in ids {
             if let Some(node) = nodes_map.get(&id) {
                 let is_helper = if has_loop_iter {
-                    let is_this_loop_iter = node.instructions.iter().any(|instr| {
-                        matches!(instr.opcode, FOR_ITER | FOR_ITER_ARRAY | FOR_ITER_RANGE | FOR_ITER_STRING)
-                    });
+                    let is_this_loop_iter = node.instructions.iter().any(|instr| is_for_iter_opcode(instr.opcode));
                     !is_this_loop_iter && (node.node_type == "process" || node.node_type == "preparation")
                 } else {
                     is_helper_node(node)
@@ -550,9 +549,7 @@ pub fn build_cfg(info: &BytecodeInfo, source: &str) -> ControlFlowGraph {
                 if has_loop_iter {
                     let iter_node_id = ids.iter().find(|&&id| {
                         if let Some(node) = nodes_map.get(&id) {
-                            node.instructions.iter().any(|instr| {
-                                matches!(instr.opcode, FOR_ITER | FOR_ITER_ARRAY | FOR_ITER_RANGE | FOR_ITER_STRING)
-                            })
+                            node.instructions.iter().any(|instr| is_for_iter_opcode(instr.opcode))
                         } else {
                             false
                         }
@@ -880,7 +877,7 @@ pub fn build_cfg(info: &BytecodeInfo, source: &str) -> ControlFlowGraph {
         }
     }
 
-    let mut start_target = 0;
+    let mut start_target = user_start_ip;
     let mut visited = BTreeSet::new();
     while let Some(&succ) = bypassed_map.get(&start_target) {
         if visited.contains(&succ) {

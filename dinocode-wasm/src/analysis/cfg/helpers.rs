@@ -14,6 +14,12 @@ use dinocode_core::types::opcode_defs::opcode::{
     JUMP,
     FOR_DROP,
     POP,
+    FOR_ITER,
+    FOR_ITER_ARRAY,
+    FOR_ITER_RANGE,
+    FOR_ITER_STRING,
+    FOR_ITER_ENUM,
+    FOR_ITER_OBJECT,
 };
 
 pub fn find_leader(leaders: &[u32], ip: u32) -> u32 {
@@ -48,4 +54,12 @@ pub fn is_helper_node(node: &CFGNode) -> bool {
     node.instructions.iter().all(|instr| {
         matches!(instr.opcode, JUMP | FOR_DROP | POP)
     })
+}
+
+#[inline]
+pub fn is_for_iter_opcode(opcode: u8) -> bool {
+    matches!(
+        opcode,
+        FOR_ITER | FOR_ITER_ARRAY | FOR_ITER_RANGE | FOR_ITER_STRING | FOR_ITER_ENUM | FOR_ITER_OBJECT
+    )
 }

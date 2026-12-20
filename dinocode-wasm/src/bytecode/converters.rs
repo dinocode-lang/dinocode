@@ -35,6 +35,7 @@ use dinocode_core::{
             MAKE_ARRAY,
             MAKE_OBJECT,
             MAKE_CLASS,
+            MAKE_ENUM,
         },
         dinoref::DinoRef,
         UserFunction,
@@ -149,6 +150,11 @@ impl InstructionInfo {
                 s.push_str("size: ");
                 s.push_str(&operand.to_string());
                 s
+            }
+            MAKE_ENUM => {
+                let v_count = (operand >> 12) & 0xFFF;
+                let m_count = operand & 0xFFF;
+                format!("variants: {}, methods: {}", v_count, m_count)
             }
             _ => {
                 if operand > 0 {

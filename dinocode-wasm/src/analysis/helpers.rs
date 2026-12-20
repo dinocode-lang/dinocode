@@ -12,7 +12,10 @@
 use crate::bytecode::types::BytecodeInfo;
 use dinocode_core::{
     types::{dinoref::DinoRef},
-    native::get_native_registry,
+    native::{
+        get_native_registry,
+        bytecode::get_bytecode,
+    },
 };
 use dinocode_core::types::opcode_defs::opcode::{
     CALL,
@@ -142,4 +145,14 @@ pub fn get_source_range(
         }
     }
     result.join("\n").trim().to_string()
+}
+
+pub fn user_offsets(info: &BytecodeInfo) -> (usize, usize, usize) {
+    get_bytecode().map_or((0, 0, 0), |b| {
+        (
+            b.instructions.len().min(info.instructions.len()),
+            b.functions.len().min(info.functions.len()),
+            b.consts.len().min(info.constants.len()),
+        )
+    })
 }

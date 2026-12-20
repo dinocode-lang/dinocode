@@ -85,6 +85,7 @@ pub fn opcode_name(op: u8) -> &'static str {
         MAKE_CLASS => "MAKE_CLASS",
         MAKE_RANGE => "MAKE_RANGE",
         GET_MEMBER_BOUND => "GET_MEMBER_BOUND",
+        MAKE_ENUM => "MAKE_ENUM",
         
         GET_INDEX => "GET_INDEX",
         GET_INDEX_PREP => "GET_INDEX_PREP",
