@@ -44,10 +44,18 @@ impl ObjectPool {
         if let Some(index) = self.bitmap.find_first_free() {
             if index < self.capacity {
                 self.bitmap.set(index);
-                return Some(index as u32);
+                return u32::try_from(index).ok();
             }
         }
-        
+
+        let new_index = self.capacity;
+        self.grow();
+
+        if new_index < self.capacity {
+            self.bitmap.set(new_index);
+            return u32::try_from(new_index).ok();
+        }
+
         None
     }
     
