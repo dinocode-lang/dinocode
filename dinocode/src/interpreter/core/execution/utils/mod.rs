@@ -1,6 +1,4 @@
-pub mod arithmetic;
 pub mod binary_ops;
-pub mod comparisons;
 pub mod dispatch;
 pub mod unary_ops;
 pub mod iterators;

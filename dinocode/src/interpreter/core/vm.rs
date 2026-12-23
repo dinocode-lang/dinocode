@@ -86,7 +86,7 @@ impl VirtualMachine {
 
     #[inline(always)]
     fn decode(&self, ip: usize) -> (u8, u32) {
-        let instruction = self.bytecode[ip];
+        let instruction = unsafe { *self.bytecode.get_unchecked(ip) };
         let op = ((instruction >> 24) & 0xFF) as u8;
         let payload = instruction & 0x00FFFFFF;
         (op, payload)
@@ -222,8 +222,43 @@ impl VirtualMachine {
                     self.memory.stack.push(value);
                 },
                 
-                opcode::ADD | opcode::SUB | opcode::MUL | opcode::DIV | opcode::FLOOR_DIV | opcode::MOD | opcode::POW |
-                opcode::EQ | opcode::NE | opcode::GT | opcode::LT | opcode::GE | opcode::LE |
+                opcode::ADD => {
+                    ip = try_vm!(binary_ops::binary_add(&mut self.memory, &self.functions, ip));
+                },
+
+                opcode::SUB => {
+                    ip = try_vm!(binary_ops::binary_sub(&mut self.memory, &self.functions, ip));
+                },
+
+                opcode::MUL => {
+                    ip = try_vm!(binary_ops::binary_mul(&mut self.memory, &self.functions, ip));
+                },
+
+                opcode::EQ => {
+                    ip = try_vm!(binary_ops::binary_eq(&mut self.memory, &self.functions, ip));
+                },
+
+                opcode::NE => {
+                    ip = try_vm!(binary_ops::binary_ne(&mut self.memory, &self.functions, ip));
+                },
+
+                opcode::LT => {
+                    ip = try_vm!(binary_ops::binary_lt(&mut self.memory, &self.functions, ip));
+                },
+
+                opcode::LE => {
+                    ip = try_vm!(binary_ops::binary_le(&mut self.memory, &self.functions, ip));
+                },
+
+                opcode::GT => {
+                    ip = try_vm!(binary_ops::binary_gt(&mut self.memory, &self.functions, ip));
+                },
+
+                opcode::GE => {
+                    ip = try_vm!(binary_ops::binary_ge(&mut self.memory, &self.functions, ip));
+                },
+
+                opcode::DIV | opcode::FLOOR_DIV | opcode::MOD | opcode::POW |
                 opcode::BIT_AND | opcode::BIT_OR | opcode::BIT_XOR |
                 opcode::DOT | opcode::IN => {
                     ip = try_vm!(binary_ops::binary_op(op, &mut self.memory, &self.functions, ip));

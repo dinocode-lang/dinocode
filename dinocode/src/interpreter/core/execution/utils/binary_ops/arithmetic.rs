@@ -10,10 +10,18 @@
 // ═══════════════════════════════════════════════════════════
 
 use dinocode_core::{
-    types::{DinoRef, value_type},
+    types::{
+        DinoRef,
+        opcode_defs::opcode,
+        value_type,
+    },
     memory::MemoryManager,
     utils::parsers::numeric::{Number, parse},
     errors::{RuntimeError, Result},
+};
+use super::utils::{
+    int_mod,
+    unsupported_op,
 };
 
 macro_rules! string_op_number {
@@ -51,15 +59,8 @@ macro_rules! string_op_string {
     };
 }
 
-#[inline(always)]
 pub fn dyn_add(a: DinoRef, b: DinoRef, a_type: u16, b_type: u16, memory: &mut MemoryManager) -> Result<DinoRef> {
     match (a_type, b_type) {
-        (value_type::INT, value_type::FLOAT) => {
-            Ok(DinoRef::float(a.as_int() as f64 + b.as_float()))
-        },
-        (value_type::FLOAT, value_type::INT) => {
-            Ok(DinoRef::float(a.as_float() + b.as_int() as f64))
-        },
         (value_type::BOOL, value_type::INT) => {
             let a_val = if a.as_bool() { 1i64 } else { 0 };
             Ok(DinoRef::int(a_val.wrapping_add(b.as_int())))
@@ -125,23 +126,12 @@ pub fn dyn_add(a: DinoRef, b: DinoRef, a_type: u16, b_type: u16, memory: &mut Me
             let b_val = if b.as_bool() { 1i64 } else { 0 };
             Ok(DinoRef::int(a_val.wrapping_add(b_val)))
         },
-        _ => Err(RuntimeError::InvalidBinaryOperation {
-            left: a.type_name(),
-            op: "+",
-            right: b.type_name(),
-        }),
+        _ => Err(unsupported_op(opcode::ADD, a, b)),
     }
 }
 
-#[inline(always)]
 pub fn dyn_sub(a: DinoRef, b: DinoRef, a_type: u16, b_type: u16, memory: &mut MemoryManager) -> Result<DinoRef> {
     match (a_type, b_type) {
-        (value_type::INT, value_type::FLOAT) => {
-            Ok(DinoRef::float(a.as_int() as f64 - b.as_float()))
-        },
-        (value_type::FLOAT, value_type::INT) => {
-            Ok(DinoRef::float(a.as_float() - b.as_int() as f64))
-        },
         (value_type::BOOL, value_type::INT) => {
             let a_val = if a.as_bool() { 1i64 } else { 0 };
             Ok(DinoRef::int(a_val.wrapping_sub(b.as_int())))
@@ -207,23 +197,12 @@ pub fn dyn_sub(a: DinoRef, b: DinoRef, a_type: u16, b_type: u16, memory: &mut Me
             let b_val = if b.as_bool() { 1i64 } else { 0 };
             Ok(DinoRef::int(a_val.wrapping_sub(b_val)))
         },
-        _ => Err(RuntimeError::InvalidBinaryOperation {
-            left: a.type_name(),
-            op: "-",
-            right: b.type_name(),
-        }),
+        _ => Err(unsupported_op(opcode::SUB, a, b)),
     }
 }
 
-#[inline(always)]
 pub fn dyn_mul(a: DinoRef, b: DinoRef, a_type: u16, b_type: u16, memory: &mut MemoryManager) -> Result<DinoRef> {
     match (a_type, b_type) {
-        (value_type::INT, value_type::FLOAT) => {
-            Ok(DinoRef::float(a.as_int() as f64 * b.as_float()))
-        },
-        (value_type::FLOAT, value_type::INT) => {
-            Ok(DinoRef::float(a.as_float() * b.as_int() as f64))
-        },
         (value_type::BOOL, value_type::INT) => {
             let a_val = if a.as_bool() { 1i64 } else { 0 };
             Ok(DinoRef::int(a_val.wrapping_mul(b.as_int())))
@@ -289,23 +268,12 @@ pub fn dyn_mul(a: DinoRef, b: DinoRef, a_type: u16, b_type: u16, memory: &mut Me
             let b_val = if b.as_bool() { 1i64 } else { 0 };
             Ok(DinoRef::int(a_val.wrapping_mul(b_val)))
         },
-        _ => Err(RuntimeError::InvalidBinaryOperation {
-            left: a.type_name(),
-            op: "*",
-            right: b.type_name(),
-        }),
+        _ => Err(unsupported_op(opcode::MUL, a, b)),
     }
 }
 
-#[inline(always)]
 pub fn dyn_div(a: DinoRef, b: DinoRef, a_type: u16, b_type: u16, memory: &mut MemoryManager) -> Result<DinoRef> {
     match (a_type, b_type) {
-        (value_type::INT, value_type::FLOAT) => {
-            Ok(DinoRef::float(a.as_int() as f64 / b.as_float()))
-        },
-        (value_type::FLOAT, value_type::INT) => {
-            Ok(DinoRef::float(a.as_float() / b.as_int() as f64))
-        },
         (value_type::BOOL, value_type::INT) => {
             let a_val = if a.as_bool() { 1.0 } else { 0.0 };
             Ok(DinoRef::float(a_val / b.as_int() as f64))
@@ -371,30 +339,19 @@ pub fn dyn_div(a: DinoRef, b: DinoRef, a_type: u16, b_type: u16, memory: &mut Me
             let b_val = if b.as_bool() { 1.0 } else { 0.0 };
             Ok(DinoRef::float(a_val / b_val))
         },
-        _ => Err(RuntimeError::InvalidBinaryOperation {
-            left: a.type_name(),
-            op: "/",
-            right: b.type_name(),
-        }),
+        _ => Err(unsupported_op(opcode::DIV, a, b)),
     }
 }
 
-#[inline(always)]
 pub fn dyn_mod(a: DinoRef, b: DinoRef, a_type: u16, b_type: u16, memory: &mut MemoryManager) -> Result<DinoRef> {
     match (a_type, b_type) {
-        (value_type::INT, value_type::FLOAT) => {
-            Ok(DinoRef::float(a.as_int() as f64 % b.as_float()))
-        },
-        (value_type::FLOAT, value_type::INT) => {
-            Ok(DinoRef::float(a.as_float() % b.as_int() as f64))
-        },
         (value_type::BOOL, value_type::INT) => {
             let a_val = if a.as_bool() { 1i64 } else { 0 };
-            Ok(DinoRef::int(a_val % b.as_int()))
+            int_mod(a_val, b.as_int())
         },
         (value_type::INT, value_type::BOOL) => {
             let b_val = if b.as_bool() { 1i64 } else { 0 };
-            Ok(DinoRef::int(a.as_int() % b_val))
+            int_mod(a.as_int(), b_val)
         },
         (value_type::BOOL, value_type::FLOAT) => {
             let a_val = if a.as_bool() { 1.0 } else { 0.0 };
@@ -406,13 +363,13 @@ pub fn dyn_mod(a: DinoRef, b: DinoRef, a_type: u16, b_type: u16, memory: &mut Me
         },
         (value_type::STRING, value_type::INT) => {
             string_op_number!(a, b.as_int(), memory,
-                |x: i64, y: i64| Ok(DinoRef::int(x % y)),
+                |x: i64, y: i64| int_mod(x, y),
                 |x: f64, y: i64| Ok(DinoRef::float(x % y as f64))
             )
         },
         (value_type::INT, value_type::STRING) => {
             string_op_number!(b, a.as_int(), memory,
-                |x: i64, y: i64| Ok(DinoRef::int(y % x)),
+                |x: i64, y: i64| int_mod(y, x),
                 |x: f64, y: i64| Ok(DinoRef::float(y as f64 % x))
             )
         },
@@ -431,20 +388,20 @@ pub fn dyn_mod(a: DinoRef, b: DinoRef, a_type: u16, b_type: u16, memory: &mut Me
         (value_type::STRING, value_type::BOOL) => {
             let b_val = if b.as_bool() { 1i64 } else { 0 };
             string_op_number!(a, b_val, memory,
-                |x: i64, y: i64| Ok(DinoRef::int(x % y)),
+                |x: i64, y: i64| int_mod(x, y),
                 |x: f64, y: i64| Ok(DinoRef::float(x % y as f64))
             )
         },
         (value_type::BOOL, value_type::STRING) => {
             let a_val = if a.as_bool() { 1i64 } else { 0 };
             string_op_number!(b, a_val, memory,
-                |x: i64, y: i64| Ok(DinoRef::int(y % x)),
+                |x: i64, y: i64| int_mod(y, x),
                 |x: f64, y: i64| Ok(DinoRef::float(y as f64 % x))
             )
         },
         (value_type::STRING, value_type::STRING) => {
             string_op_string!(a, b, memory,
-                |ai: i64, bi: i64| Ok(DinoRef::int(ai % bi)),
+                |ai: i64, bi: i64| int_mod(ai, bi),
                 |af: f64, bf: f64| Ok(DinoRef::float(af % bf))
             )
         },
@@ -453,23 +410,12 @@ pub fn dyn_mod(a: DinoRef, b: DinoRef, a_type: u16, b_type: u16, memory: &mut Me
             let b_val = if b.as_bool() { 1.0 } else { 0.0 };
             Ok(DinoRef::float(a_val % b_val))
         },
-        _ => Err(RuntimeError::InvalidBinaryOperation {
-            left: a.type_name(),
-            op: "%",
-            right: b.type_name(),
-        }),
+        _ => Err(unsupported_op(opcode::MOD, a, b)),
     }
 }
 
-#[inline(always)]
 pub fn dyn_floor_div(a: DinoRef, b: DinoRef, a_type: u16, b_type: u16, memory: &mut MemoryManager) -> Result<DinoRef> {
     match (a_type, b_type) {
-        (value_type::INT, value_type::FLOAT) => {
-            Ok(DinoRef::float((a.as_int() as f64 / b.as_float()).floor()))
-        },
-        (value_type::FLOAT, value_type::INT) => {
-            Ok(DinoRef::float((a.as_float() / b.as_int() as f64).floor()))
-        },
         (value_type::BOOL, value_type::INT) => {
             let a_val = if a.as_bool() { 1.0 } else { 0.0 };
             Ok(DinoRef::float((a_val / b.as_int() as f64).floor()))
@@ -535,23 +481,12 @@ pub fn dyn_floor_div(a: DinoRef, b: DinoRef, a_type: u16, b_type: u16, memory: &
             let b_val: f64 = if b.as_bool() { 1.0 } else { 0.0 };
             Ok(DinoRef::float((a_val / b_val).floor()))
         },
-        _ => Err(RuntimeError::InvalidBinaryOperation {
-            left: a.type_name(),
-            op: "//",
-            right: b.type_name(),
-        }),
+        _ => Err(unsupported_op(opcode::FLOOR_DIV, a, b)),
     }
 }
 
-#[inline(always)]
 pub fn dyn_pow(a: DinoRef, b: DinoRef, a_type: u16, b_type: u16, memory: &mut MemoryManager) -> Result<DinoRef> {
     match (a_type, b_type) {
-        (value_type::INT, value_type::FLOAT) => {
-            Ok(DinoRef::float((a.as_int() as f64).powf(b.as_float())))
-        },
-        (value_type::FLOAT, value_type::INT) => {
-            Ok(DinoRef::float(a.as_float().powf(b.as_int() as f64)))
-        },
         (value_type::BOOL, value_type::INT) => {
             let a_val: f64 = if a.as_bool() { 1.0 } else { 0.0 };
             Ok(DinoRef::float(a_val.powf(b.as_int() as f64)))
@@ -617,10 +552,6 @@ pub fn dyn_pow(a: DinoRef, b: DinoRef, a_type: u16, b_type: u16, memory: &mut Me
             let b_val: f64 = if b.as_bool() { 1.0 } else { 0.0 };
             Ok(DinoRef::float(a_val.powf(b_val)))
         },
-        _ => Err(RuntimeError::InvalidBinaryOperation {
-            left: a.type_name(),
-            op: "**",
-            right: b.type_name(),
-        }),
+        _ => Err(unsupported_op(opcode::POW, a, b)),
     }
 }
