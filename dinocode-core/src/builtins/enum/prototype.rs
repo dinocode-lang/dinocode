@@ -9,13 +9,23 @@
 //  License:    Apache License 2.0 (See 'LICENSE' file for full terms)
 // ═══════════════════════════════════════════════════════════
 
-use dinocode_macros::{dinoclass, dinomethods, raw};
+use dinocode_macros::{
+    dino_body,
+    dinoclass,
+    dinomethods,
+    raw,
+    symbol,
+};
 use crate::{
     builtins::string::view::StringView,
-    errors::{Result, RuntimeError},
+    errors::{
+        Result,
+        RuntimeError,
+    },
     runtime::context::Runtime,
     types::DinoRef,
 };
+use super::utils::enum_eq;
 
 crate::register_module! {
     name: init_enum,
@@ -75,5 +85,43 @@ impl Enum {
         }
         let same = view.enum_id == target.enum_id() && view.variant_id == target.enum_variant_id();
         Ok(DinoRef::bool(same))
+    }
+
+    #[raw]
+    #[symbol(name = "==")]
+    #[dino_body("shared/dino/seq_eq", fallback)]
+    pub fn eq(runtime: &mut Runtime, args_start: usize, args_count: usize) -> Result<DinoRef> {
+        if args_count < 2 {
+            return Err(RuntimeError::MissingArgument { func: "==", expected: 1, got: args_count - 1 });
+        }
+        let (this, other) = unsafe {
+            (
+                runtime.memory.stack.get_unchecked(args_start),
+                runtime.memory.stack.get_unchecked(args_start + 1),
+            )
+        };
+        match enum_eq(this, other, &runtime.memory) {
+            Some(eq) => Ok(DinoRef::bool(eq)),
+            None => dino_fallback!(),
+        }
+    }
+
+    #[raw]
+    #[symbol(name = "!=")]
+    #[dino_body("shared/dino/seq_ne", fallback)]
+    pub fn ne(runtime: &mut Runtime, args_start: usize, args_count: usize) -> Result<DinoRef> {
+        if args_count < 2 {
+            return Err(RuntimeError::MissingArgument { func: "!=", expected: 1, got: args_count - 1 });
+        }
+        let (this, other) = unsafe {
+            (
+                runtime.memory.stack.get_unchecked(args_start),
+                runtime.memory.stack.get_unchecked(args_start + 1),
+            )
+        };
+        match enum_eq(this, other, &runtime.memory) {
+            Some(eq) => Ok(DinoRef::bool(!eq)),
+            None => dino_fallback!(),
+        }
     }
 }

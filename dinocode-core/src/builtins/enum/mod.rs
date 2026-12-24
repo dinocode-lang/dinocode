@@ -1,4 +1,5 @@
 pub mod prototype;
+mod utils;
 pub mod view;
 
 pub use prototype::Enum;

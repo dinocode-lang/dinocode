@@ -21,7 +21,7 @@ use crate::{
         types::property_flags::{PROP_NORMAL, PROP_PROTOTYPE},
     },
     runtime::context::Runtime,
-    types::{DinoRef, value_type},
+    types::DinoRef,
     utils::TypeConverter,
 };
 
@@ -126,6 +126,7 @@ impl EnumView {
         let res = if arity == 0 {
             DinoRef::enum_val(self.enum_id, self.variant_id, false, 0)
         } else {
+            runtime.memory.record_pool_alloc();
             let fields = unsafe { std::slice::from_raw_parts(runtime.memory.stack.ptr.add(args_start), arity) };
             let slot = runtime.memory.enums.alloc(fields);
             DinoRef::enum_val(self.enum_id, self.variant_id, true, slot)
@@ -196,48 +197,10 @@ impl EnumView {
         format!("{}.{}", self.enum_name(memory), self.variant_name(memory))
     }
 
-    pub fn eq(&self, other: Self, memory: &MemoryManager) -> bool {
-        if self.enum_id != other.enum_id
-            || self.variant_id != other.variant_id
-            || self.is_constructor != other.is_constructor
-        {
-            return false;
-        }
-        if !self.indirect {
-            return true;
-        }
-        let fa = self.fields(memory);
-        let fb = other.fields(memory);
-        if fa.len() != fb.len() {
-            return false;
-        }
-        for (&x, &y) in fa.iter().zip(fb.iter()) {
-            if !Self::field_eq(x, y, memory) {
-                return false;
-            }
-        }
-        true
-    }
-    
-    // Well, this implementation is temporary
-    fn field_eq(a: DinoRef, b: DinoRef, memory: &MemoryManager) -> bool {
-        if a.raw() == b.raw() {
-            return true;
-        }
-        match (a.decode_type(), b.decode_type()) {
-            (value_type::INT, value_type::FLOAT) => (a.as_int() as f64) == b.as_float(),
-            (value_type::FLOAT, value_type::INT) => a.as_float() == (b.as_int() as f64),
-            (value_type::FLOAT, value_type::FLOAT) => a.as_float() == b.as_float(),
-            (value_type::STRING, value_type::STRING) => {
-                a.as_string_unchecked().eq(b.as_string_unchecked(), memory)
-            }
-            (value_type::BIGINT, value_type::BIGINT) => {
-                a.as_bigint_unchecked().get(memory) == b.as_bigint_unchecked().get(memory)
-            }
-            (value_type::ENUM, value_type::ENUM) => {
-                a.as_enum_unchecked().eq(b.as_enum_unchecked(), memory)
-            }
-            _ => false,
-        }
+    #[inline(always)]
+    pub fn eq(&self, other: Self) -> bool {
+        self.enum_id == other.enum_id
+            && self.variant_id == other.variant_id
+            && self.is_constructor == other.is_constructor
     }
 }
