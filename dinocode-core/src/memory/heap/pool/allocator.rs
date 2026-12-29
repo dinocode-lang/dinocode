@@ -103,7 +103,7 @@ impl ObjectPool {
         
         let slot = self.get_slot_mut(index);
         match slot.kind {
-            value_type::ARRAY => {
+            value_type::ARRAY | value_type::FUNCTION => {
                 let array = unsafe { &mut slot.data.array };
                 if array.capacity > 0 && !array.elements.is_null() {
                      let layout = Layout::array::<DinoRef>(array.capacity as usize).unwrap();

@@ -51,7 +51,7 @@ impl MemoryManager {
              if self.object_pool.bitmap.get(i) {
                  let slot = self.object_pool.get_slot_mut(i as u32);
                  match slot.kind {
-                     value_type::ARRAY => {
+                     value_type::ARRAY | value_type::FUNCTION => {
                           let array = unsafe { &mut slot.data.array };
                           unsafe {
                               for k in 0..array.count {

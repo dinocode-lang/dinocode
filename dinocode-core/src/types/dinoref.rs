@@ -42,6 +42,7 @@ const TAG_SYMBOL: u64    = 0xFFF8000000000000;
 const TAG_ENUM: u64      = 0xFFF9000000000000;
 
 const FUNCTION_NATIVE_FLAG: u64 = 0x0000000000000001;
+const FUNCTION_CLOSURE_FLAG: u64 = 0x0000800000000000;
 const OBJECT_CLASS_FLAG: u64    = 0x0000000000000001;
 const ENUM_INDIRECT_FLAG: u64   = 0x0000800000000000;
 const ENUM_CTOR_FLAG: u64       = 0x0000400000000000;
@@ -53,7 +54,6 @@ const TAG_CLEAR_MASK: u64  = 0xFFFF000000000000;
 const SIGN_CLEAR_MASK: u64  = 0x7FFFFFFFFFFFFFFF;
 
 // Special masks
-const TAG_FUNCTION_MASK: u64 = TAG_FUNCTION;
 const TAG_NATIVE_FN_MASK: u64 = TAG_FUNCTION | FUNCTION_NATIVE_FLAG;
 const TAG_OBJECT_MASK: u64 = TAG_OBJECT;
 const TAG_CLASS_MASK: u64 = TAG_OBJECT | OBJECT_CLASS_FLAG;
@@ -105,6 +105,7 @@ impl DinoRef {
     #[inline(always)] pub const fn class(offset: u32) -> Self { Self(TAG_OBJECT | ((offset as u64) << 1) | OBJECT_CLASS_FLAG) }
     #[inline(always)] pub const fn native_fn(offset: u32) -> Self { Self(TAG_FUNCTION | ((offset as u64) << 1) | FUNCTION_NATIVE_FLAG) }
     #[inline(always)] pub const fn function(offset: u32) -> Self { Self(TAG_FUNCTION | ((offset as u64) << 1)) }
+    #[inline(always)] pub const fn closure(handle: u32) -> Self { Self(TAG_FUNCTION | FUNCTION_CLOSURE_FLAG | ((handle as u64) << 1)) }
     #[inline(always)]
     pub const fn enum_val(enum_id: u16, variant_id: u8, indirect: bool, slot: u32) -> Self {
         let indirect_flag = if indirect { ENUM_INDIRECT_FLAG } else { 0 };
@@ -131,7 +132,8 @@ impl DinoRef {
     #[inline(always)] pub fn is_object(self) -> bool { (self.0 & TAG_CLEAR_MASK) == TAG_OBJECT }
     #[inline(always)] pub fn is_function(self) -> bool { (self.0 & TAG_CLEAR_MASK) == TAG_FUNCTION }
     #[inline(always)] pub fn is_native_fn(self) -> bool { (self.0 & TAG_NATIVE_FN_MASK) == TAG_NATIVE_FN_MASK }
-    #[inline(always)] pub fn is_user_function(self) -> bool { (self.0 & TAG_NATIVE_FN_MASK) == TAG_FUNCTION_MASK }
+    #[inline(always)] pub fn is_closure(self) -> bool { (self.0 & (TAG_CLEAR_MASK | FUNCTION_CLOSURE_FLAG)) == (TAG_FUNCTION | FUNCTION_CLOSURE_FLAG) }
+    #[inline(always)] pub fn is_user_function(self) -> bool { (self.0 & (TAG_CLEAR_MASK | FUNCTION_NATIVE_FLAG | FUNCTION_CLOSURE_FLAG)) == TAG_FUNCTION }
     #[inline(always)] pub fn is_class(self) -> bool { (self.0 & TAG_CLASS_MASK) == TAG_CLASS_MASK }
     #[inline(always)] pub fn is_instance(self) -> bool { (self.0 & TAG_CLASS_MASK) == TAG_OBJECT_MASK }
     #[inline(always)] pub fn is_enum(self) -> bool { (self.0 & TAG_CLEAR_MASK) == TAG_ENUM }

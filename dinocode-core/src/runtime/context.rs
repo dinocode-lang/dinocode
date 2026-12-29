@@ -19,6 +19,7 @@ pub struct Runtime<'a, 'b> {
     pub functions: &'b Vec<UserFunction>,
     pub ip: &'a mut usize,
     pub fallback_fn: Option<u32>,
+    pub tail_called: bool,
 }
 
 impl<'a, 'b> Runtime<'a, 'b> {
@@ -27,7 +28,7 @@ impl<'a, 'b> Runtime<'a, 'b> {
         functions: &'b Vec<UserFunction>,
         ip: &'a mut usize,
     ) -> Self {
-        Self { memory, functions, ip, fallback_fn: None }
+        Self { memory, functions, ip, fallback_fn: None, tail_called: false }
     }
 }
 

@@ -41,6 +41,13 @@ impl MemoryManager {
             let proto = self.enums.metas[i].proto;
             self.mark_value(proto);
         }
+        let call_len = self.call_stack.len();
+        for i in 0..call_len {
+            let handle = self.call_stack.get_unchecked(i).closure_handle;
+            if handle != u32::MAX {
+                self.mark_value(DinoRef::closure(handle));
+            }
+        }
     }
 
     fn mark_value(&mut self, value: DinoRef) {
@@ -62,6 +69,16 @@ impl MemoryManager {
                     self.mark_object_children(handle);
                 }
             },
+            value_type::FUNCTION => {
+                if value.is_closure() {
+                    let handle = value.get_function_id();
+                    if self.object_pool.bitmap.get(handle as usize)
+                    && !self.object_pool.mark_bitmap.get(handle as usize) {
+                        self.object_pool.mark_bitmap.set(handle as usize);
+                        self.mark_array_children(handle);
+                    }
+                }
+            },
             value_type::ENUM => {
                 if value.is_enum_indirect() {
                     if let Some((start, len)) = self.enums.mark(value.enum_slot()) {
@@ -78,7 +95,7 @@ impl MemoryManager {
 
     fn mark_array_children(&mut self, handle: u32) {
         let slot = self.object_pool.get_slot(handle);
-        if slot.kind != value_type::ARRAY { return; }
+        if slot.kind != value_type::ARRAY && slot.kind != value_type::FUNCTION { return; }
         let (len, ptr) = unsafe { (slot.data.array.count, slot.data.array.elements) };
         for i in 0..len {
             let elem = unsafe { std::ptr::read(ptr.add(i as usize)) };

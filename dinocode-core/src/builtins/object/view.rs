@@ -440,7 +440,7 @@ impl ObjectView {
         
         if let Ok(method_ref) = self.get(symbol, &mut runtime.memory) {
             let method = method_ref.as_function_unchecked();
-            method.call(args_start, args_count, pop_n, runtime)
+            method.invoke(args_start, args_count, pop_n, runtime)
         } else {
             runtime.memory.stack.move_sp(args_start - pop_n);
             unsafe { runtime.memory.stack.push_unchecked(result); }
@@ -456,7 +456,7 @@ impl ObjectView {
         
         if flags.is_getter() {
             let func = value.as_function_unchecked();
-            return func.call(args_start, 1, 0, runtime);
+            return func.invoke(args_start, 1, 0, runtime);
         }
 
         let value = if flags.is_from_prototype() && value.is_function() && !self.is_class {

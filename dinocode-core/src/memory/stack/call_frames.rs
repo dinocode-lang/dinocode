@@ -68,6 +68,11 @@ impl CallStack {
         }
     }
     
+    #[inline(always)]
+    pub fn top_closure_handle(&self) -> u32 {
+        unsafe { (*self.sp.sub(1)).closure_handle }
+    }
+
     pub fn push(
         &mut self,
         return_address: u32,
@@ -76,6 +81,7 @@ impl CallStack {
         args_start: usize,
         argc: usize,
         fn_slot: u8,
+        closure_handle: u32,
         stack: &mut Stack,
     ) -> Result<()> {
         if self.len() >= self.max_recursion_depth {
@@ -91,6 +97,7 @@ impl CallStack {
             args_start,
             args_count: actual_args,
             return_count: function.return_count,
+            closure_handle,
             fn_slot,
         };
         

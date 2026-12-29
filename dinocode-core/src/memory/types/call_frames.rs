@@ -17,5 +17,6 @@ pub struct CallFrame {
     pub args_start: usize,
     pub args_count: usize,
     pub return_count: u32,
+    pub closure_handle: u32,
     pub fn_slot: u8,
 }

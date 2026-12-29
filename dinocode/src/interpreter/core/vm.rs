@@ -15,6 +15,7 @@ use dinocode_core::{
         range::view::RangeView,
         array::view::ArrayView,
         string::view::StringView,
+        function::view::FunctionView,
         object::{
             prototype::Object,
             view::ObjectView,
@@ -121,7 +122,7 @@ impl VirtualMachine {
 
             let args_start = self.memory.stack.depth() - param_count as usize;
             
-            self.memory.call_stack.push(len as u32, main_id, func, args_start, param_count as usize, 0, &mut self.memory.stack)
+            self.memory.call_stack.push(len as u32, main_id, func, args_start, param_count as usize, 0, u32::MAX, &mut self.memory.stack)
                 .map_err(|e| VMError { source: e, ip: len, traces: vm_helpers::get_call_stack_ips(&self.memory, self.main_function, len) })?;
             
             self.run_from(start_ip, len)?;
@@ -413,6 +414,23 @@ impl VirtualMachine {
                         self.memory.stack.pop_n_unchecked(count);
                         self.memory.stack.push_unchecked(object.as_ref());
                     }
+                },
+
+                opcode::MAKE_CLOSURE => {
+                    let count = payload as usize;
+                    let depth = self.memory.stack.depth();
+                    let fn_ref = unsafe { self.memory.stack.get_unchecked(depth - count - 1) };
+                    let closure = try_vm!(FunctionView::new_closure_from_stack(fn_ref, count, &mut self.memory));
+                    unsafe {
+                        self.memory.stack.pop_n_unchecked(count + 1);
+                        self.memory.stack.push_unchecked(closure);
+                    }
+                },
+
+                opcode::GET_CAPTURE => {
+                    let handle = self.memory.call_stack.top_closure_handle();
+                    let val = FunctionView::get_closure_capture(handle, payload as usize, &self.memory);
+                    unsafe { self.memory.stack.push_unchecked(val); }
                 },
 
                 opcode::MAKE_CLASS => {

@@ -10,16 +10,22 @@
 // ═══════════════════════════════════════════════════════════
 
 use crate::{
-    types::DinoRef,
+    types::{DinoRef, value_type},
     errors::{Result, RuntimeError},
+    memory::{
+        manager::MemoryManager,
+        types::pool_types::{NativeArray, PoolSlot, PoolSlotData},
+    },
     runtime::context::Runtime,
     native::registry::call_native_function,
 };
+use std::alloc::{alloc, Layout};
 
 #[derive(Clone, Copy)]
 pub struct FunctionView {
     pub id: u32,
     pub is_native: bool,
+    pub is_closure: bool,
 }
 
 impl FunctionView {
@@ -30,7 +36,9 @@ impl FunctionView {
 
     #[inline(always)]
     pub fn as_ref(&self) -> DinoRef {
-        if self.is_native {
+        if self.is_closure {
+            DinoRef::closure(self.id)
+        } else if self.is_native {
             DinoRef::native_fn(self.id)
         } else {
             DinoRef::function(self.id)
@@ -45,6 +53,7 @@ impl FunctionView {
         Ok(Self {
             id: dinoref.get_function_id(),
             is_native: dinoref.is_native_fn(),
+            is_closure: dinoref.is_closure(),
         })
     }
 
@@ -53,7 +62,48 @@ impl FunctionView {
         Self {
             id: dinoref.get_function_id(),
             is_native: dinoref.is_native_fn(),
+            is_closure: dinoref.is_closure(),
         }
+    }
+
+    pub fn new_closure_from_stack(fn_ref: DinoRef, count: usize, memory: &mut MemoryManager) -> Result<DinoRef> {
+        memory.record_pool_alloc();
+        let handle = memory.object_pool.alloc_slot().expect("Pool full");
+        let depth = memory.stack.depth();
+        let start = depth - count;
+
+        let elements = if count > 0 {
+            let layout = Layout::array::<DinoRef>(count).unwrap();
+            let ptr = unsafe { alloc(layout) } as *mut DinoRef;
+            unsafe {
+                std::ptr::copy_nonoverlapping(memory.stack.ptr.add(start), ptr, count);
+            }
+            ptr
+        } else {
+            std::ptr::null_mut()
+        };
+
+        let slot = memory.object_pool.get_slot_mut(handle);
+        *slot = PoolSlot {
+            kind: value_type::FUNCTION,
+            subkind: 0,
+            proto: fn_ref,
+            data: PoolSlotData {
+                array: NativeArray {
+                    capacity: count as u32,
+                    count: count as u32,
+                    elements,
+                },
+            },
+        };
+
+        Ok(DinoRef::closure(handle))
+    }
+
+    #[inline(always)]
+    pub fn get_closure_capture(handle: u32, idx: usize, memory: &MemoryManager) -> DinoRef {
+        let slot = memory.object_pool.get_slot(handle);
+        unsafe { *slot.data.array.elements.add(idx) }
     }
 
     #[cold]
@@ -77,6 +127,7 @@ impl FunctionView {
                 args_start,
                 fallback_args_count,
                 pop_n as u8,
+                u32::MAX,
                 &mut runtime.memory.stack,
             )?;
             *runtime.ip = start_ip as usize - 1;
@@ -87,34 +138,53 @@ impl FunctionView {
     }
 
     #[inline(always)]
-    pub fn call(&self, args_start: usize, args_count: usize, pop_n: usize, runtime: &mut Runtime) -> Result<DinoRef> {
+    pub fn invoke(&self, args_start: usize, args_count: usize, pop_n: usize, runtime: &mut Runtime) -> Result<DinoRef> {
         if self.is_native {
             let sp_before = runtime.memory.stack.depth();
             let res = call_native_function(runtime, self.id, args_start, args_count)?;
             if let Some(fallback_id) = runtime.fallback_fn.take() {
                 return Self::call_fallback(fallback_id, sp_before, args_start, args_count, pop_n, runtime);
             }
-            if runtime.memory.stack.depth() == sp_before {
-                runtime.memory.stack.move_sp(args_start - pop_n);
-                unsafe { runtime.memory.stack.push_unchecked(res) };
+            if runtime.tail_called {
+                runtime.tail_called = false;
+                return Ok(res);
             }
+            runtime.memory.stack.move_sp(args_start - pop_n);
+            unsafe { runtime.memory.stack.push_unchecked(res) };
             return Ok(res);
-        } else if let Some(func) = runtime.functions.get(self.id as usize) {
-            let start_ip = func.start_ip;
-            runtime.memory.call_stack.push(
-                (*runtime.ip + 1) as u32,
-                self.id,
-                func,
-                args_start,
-                args_count,
-                pop_n as u8,
-                &mut runtime.memory.stack,
-            )?;
-            *runtime.ip = start_ip as usize - 1;
         } else {
-            Err(RuntimeError::FunctionNotFound)?
+            let (function_id, closure_handle) = if self.is_closure {
+                let slot = runtime.memory.object_pool.get_slot(self.id);
+                (slot.proto.get_function_id(), self.id)
+            } else {
+                (self.id, u32::MAX)
+            };
+
+            if let Some(func) = runtime.functions.get(function_id as usize) {
+                let start_ip = func.start_ip;
+                runtime.memory.call_stack.push(
+                    (*runtime.ip + 1) as u32,
+                    function_id,
+                    func,
+                    args_start,
+                    args_count,
+                    pop_n as u8,
+                    closure_handle,
+                    &mut runtime.memory.stack,
+                )?;
+                *runtime.ip = start_ip as usize - 1;
+            } else {
+                Err(RuntimeError::FunctionNotFound)?
+            }
         }
         Ok(DinoRef::NONE)
+    }
+
+    #[inline(always)]
+    pub fn call(&self, args_start: usize, args_count: usize, pop_n: usize, runtime: &mut Runtime) -> Result<DinoRef> {
+        let res = self.invoke(args_start, args_count, pop_n, runtime)?;
+        runtime.tail_called = true;
+        Ok(res)
     }
 
     #[inline(always)]

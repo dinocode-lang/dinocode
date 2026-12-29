@@ -98,7 +98,7 @@ pub fn call(runtime: &mut Runtime, args_start: usize, args_count: usize) -> Resu
     match callee.decode_type() {
         value_type::FUNCTION => {
             let func = callee.as_function_unchecked();
-            func.call(args_start, args_count, 1, runtime)?;
+            func.invoke(args_start, args_count, 1, runtime)?;
         }
         value_type::OBJECT => {
             let object = callee.as_object_unchecked();
@@ -131,7 +131,7 @@ pub fn call_method(runtime: &mut Runtime, args_start: usize, args_count: usize) 
     match method.decode_type() {
         value_type::FUNCTION => {
             let func = method.as_function_unchecked();
-            func.call(args_start - 1, args_count + 1, 1, runtime)?;
+            func.invoke(args_start - 1, args_count + 1, 1, runtime)?;
         }
         value_type::OBJECT => {
             let object = method.as_object_unchecked();

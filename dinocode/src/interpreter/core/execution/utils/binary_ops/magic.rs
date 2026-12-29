@@ -55,7 +55,7 @@ fn invoke_magic<const IS_ENUM: bool, const SWAP: bool>(
         let mut ip = ip;
         let mut runtime = Runtime::new(memory, functions, &mut ip);
         let func = magic_method.as_function_unchecked();
-        func.call(depth, 2, 0, &mut runtime)?;
+        func.invoke(depth, 2, 0, &mut runtime)?;
         return Ok(Some(ip));
     }
 

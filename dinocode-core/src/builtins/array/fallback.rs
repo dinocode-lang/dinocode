@@ -33,7 +33,7 @@ pub fn contains(
     memory.stack.push(DinoRef::int(idx as i64));
     let mut ip = ip;
     let mut runtime = Runtime::new(memory, functions, &mut ip);
-    CONTAINS.as_function_unchecked().call(depth, 3, 0, &mut runtime)?;
+    CONTAINS.as_function_unchecked().invoke(depth, 3, 0, &mut runtime)?;
     Ok(ip)
 }
 
