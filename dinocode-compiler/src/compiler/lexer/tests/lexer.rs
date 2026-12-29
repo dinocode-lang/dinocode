@@ -1,6 +1,6 @@
 use crate::{
     compiler::lexer::Lexer,
-    shared::types::{TokenType, TokenValue},
+    shared::types::{Operator, TokenType, TokenValue},
 };
 
 #[test]
@@ -262,4 +262,38 @@ fn test_backtick_dot_access() {
     assert!(dot_tok.is_backtick);
     assert!(matches!(&dot_tok.value, TokenValue::String(s) if s == "+"));
     assert!(matches!(tokens.get(2).unwrap().typ, TokenType::Op(_)));
+}
+
+#[test]
+fn test_lambda_inline() {
+    let tokens = Lexer::tokenize("f = |x| x * 2").unwrap();
+    assert!(matches!(tokens.get(2).unwrap().typ, TokenType::Op(Operator::BitOr)));
+    assert!(tokens.get(2).unwrap().is_unary);
+    assert!(matches!(tokens.get(4).unwrap().typ, TokenType::Op(Operator::BitOr)));
+    assert!(!tokens.get(4).unwrap().is_unary);
+}
+
+#[test]
+fn test_lambda_empty() {
+    let tokens = Lexer::tokenize("g = || 42").unwrap();
+    assert!(matches!(tokens.get(2).unwrap().typ, TokenType::Op(Operator::Or)));
+    assert!(tokens.get(2).unwrap().is_unary);
+}
+
+#[test]
+fn test_lambda_multiline_in_call() {
+    let code = r#"
+test(
+    |res|
+        return res + 1
+    |err|
+        return 0
+)"#;
+    let tokens = Lexer::tokenize(code).unwrap();
+    let indent_count = tokens.iter().filter(|t| matches!(t.typ, TokenType::Indent)).count();
+    let dedent_count = tokens.iter().filter(|t| matches!(t.typ, TokenType::Dedent)).count();
+    let comma_count = tokens.iter().filter(|t| matches!(t.typ, TokenType::Comma)).count();
+    assert_eq!(indent_count, 2);
+    assert_eq!(dedent_count, 2);
+    assert_eq!(comma_count, 1);
 }
