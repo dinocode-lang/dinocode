@@ -55,6 +55,8 @@ pub struct ParserContext<'a> {
     pub allow_main: bool,
     pub main_function: Option<DinoRef>,
     pub depth: u32,
+    pub empty_str_idx: u32,
+    pub one_idx: u32,
 }
 
 impl<'a> ParserContext<'a> {
@@ -68,7 +70,11 @@ impl<'a> ParserContext<'a> {
             value_pool.seed_bytecode(b, &mut memory_manager);
         }
 
-        let mut ctx = Self {
+        // Pre-allocate common constants
+        let empty_str_idx = value_pool.get_or_create_string("", &mut memory_manager);
+        let one_idx = value_pool.get_or_create_int(1, &mut memory_manager);
+
+        Self {
             instructions,
             source_map: SourceMap::new(),
             memory_manager,
@@ -89,13 +95,9 @@ impl<'a> ParserContext<'a> {
             allow_main: true,
             main_function: None,
             depth: 0,
-        };
-
-        // Pre-allocate common constants
-        ctx.value_pool.get_or_create_string("", &mut ctx.memory_manager);
-        ctx.value_pool.get_or_create_int(1, &mut ctx.memory_manager);
-
-        ctx
+            empty_str_idx,
+            one_idx,
+        }
     }
 
     pub fn call_with_depth(&mut self) -> Option<FuncFrame> {

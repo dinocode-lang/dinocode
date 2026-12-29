@@ -67,7 +67,7 @@ impl Parser {
     ) -> usize {
         let is_empty = tokens.get(i + 1).map_or(false, |t| t.typ == TT::RString);
         if is_empty {
-            ctx.emit(Instruction::new_raw(opcode::LOAD_CONST, 0).0, Some(token));
+            ctx.emit(Instruction::new_raw(opcode::LOAD_CONST, ctx.empty_str_idx).0, Some(token));
             return i + 1;
         }
 

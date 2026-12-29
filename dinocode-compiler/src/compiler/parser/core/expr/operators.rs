@@ -96,12 +96,12 @@ impl Parser {
 
                         if is_member || is_index {
                             let set_opcode = if is_index { opcode::SET_INDEX_PREP } else { opcode::SET_MEMBER_PREP };
-                            ctx.emit(Instruction::new_raw(opcode::LOAD_CONST, 1).0, Some(&token));
+                            ctx.emit(Instruction::new_raw(opcode::LOAD_CONST, ctx.one_idx).0, Some(&token));
                             ctx.emit(Instruction::simple_raw(bin_op).0, Some(&token));
                             ctx.emit(Instruction::simple_raw(set_opcode).0, Some(&token));
                         } else {
                             // GET was already emitted by resolve_assign
-                            ctx.emit(Instruction::new_raw(opcode::LOAD_CONST, 1).0, Some(&token));
+                            ctx.emit(Instruction::new_raw(opcode::LOAD_CONST, ctx.one_idx).0, Some(&token));
                             ctx.emit(Instruction::simple_raw(bin_op).0, Some(&token));
                             Self::store_variable(ctx, &token)?;
                         }
