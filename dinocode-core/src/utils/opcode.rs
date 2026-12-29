@@ -21,6 +21,7 @@ pub fn opcode_name(op: u8) -> &'static str {
         GET_GLOBAL => "GET_GLOBAL",
         SET_LOCAL => "SET_LOCAL",
         SET_GLOBAL => "SET_GLOBAL",
+        GET_CAPTURE => "GET_CAPTURE",
         DROP_LOCAL => "DROP_LOCAL",
         DROP_GLOBAL => "DROP_GLOBAL",
         TRUE => "TRUE",
@@ -93,6 +94,7 @@ pub fn opcode_name(op: u8) -> &'static str {
         SET_INDEX_PREP => "SET_INDEX_PREP",
         INPUT => "INPUT",
         IN => "IN",
+        MAKE_CLOSURE => "MAKE_CLOSURE",
         
         _ => "UNKNOWN",
     }

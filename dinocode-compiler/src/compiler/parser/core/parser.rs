@@ -209,6 +209,10 @@ impl Parser {
                 TT::Is | TT::IsMatch | TT::In | TT::InMatch => {
                     Self::enter_match_block(ctx, &top, token)?;
                 }
+                TT::Function => {
+                    // Lambda block
+                    ctx.op_stack.push(token.clone());
+                }
                 _ => {}
             }
         }
@@ -225,6 +229,16 @@ impl Parser {
         ctx.depth -= 1;
 
         if Self::finish_loop(ctx, token) {
+            return Ok(());
+        }
+
+        if ctx.is_lambda_depth() {
+            ctx.op_stack.pop(); // Indent
+            Self::finish_lambda(ctx, token, opcode::RETURN);
+            // Outside of a group, the blocks Dedent also terminates the statement
+            if !ctx.op_stack.last().map_or(false, |t| matches!(t.typ, TT::LParen | TT::LBracket | TT::LBrace)) {
+                Self::handle_end(ctx, token)?;
+            }
             return Ok(());
         }
 
@@ -249,7 +263,7 @@ impl Parser {
         token: &Token,
     ) -> Result<(), ParseError> {
         Self::pop_to_any_delim(ctx)?;
-        if let Some(top) = ctx.op_stack.pop() {
+        if let Some(top) = ctx.op_stack.pop_if(|t| t.typ != TT::Indent) {
             if top.typ == TT::Return {
                 let args = ctx.counter.pop();
                 Self::handle_return_statement(ctx, &top, args)?;

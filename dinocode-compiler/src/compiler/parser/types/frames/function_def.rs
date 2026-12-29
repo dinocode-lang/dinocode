@@ -20,4 +20,5 @@ pub struct FunctionDefFrame {
     pub function_id: u32,
     pub is_global: bool,
     pub is_method: bool,
+    pub is_lambda: bool,
 }

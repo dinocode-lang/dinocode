@@ -51,6 +51,7 @@ impl Parser {
             TT::In => ParseErrorType::ExpectedIndentedBlock("in"),
             TT::Function => ParseErrorType::ExpectedIndentedBlock("function"),
             TT::Class => ParseErrorType::ExpectedIndentedBlock("class"),
+            TT::Indent => ParseErrorType::MismatchedDelimiter("unclosed indented block"),
 
             _ => ParseErrorType::MismatchedDelimiter("unrecognized delimiter"),
         }

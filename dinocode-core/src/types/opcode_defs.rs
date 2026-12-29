@@ -18,6 +18,7 @@ pub mod opcode {
     pub const GET_GLOBAL: u8 = 0x17;
     pub const SET_LOCAL: u8 = 0x18;
     pub const SET_GLOBAL: u8 = 0x19;
+    pub const GET_CAPTURE: u8 = 0x1C;
     pub const DROP_LOCAL: u8 = 0x1A;
     pub const DROP_GLOBAL: u8 = 0x1B;
     pub const TRUE: u8 = 0x13;
@@ -90,6 +91,7 @@ pub mod opcode {
     pub const SET_INDEX_PREP: u8 = 0x7F;
     pub const INPUT: u8 = 0x80;
     pub const IN: u8 = 0x81;
+    pub const MAKE_CLOSURE: u8 = 0x82;
 
     pub const UNKNOWN: u8 = 0xFF;
 }

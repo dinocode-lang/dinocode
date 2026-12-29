@@ -40,6 +40,8 @@ pub struct ValuePool {
     name_to_global_idx: HashMap<String, u32>,
     scope_mappings: Vec<Vec<u32>>,
     scope_global_to_local: Vec<HashMap<u32, u32>>,
+    scope_captures: Vec<Vec<(u8, u32)>>,
+    scope_capture_map: Vec<HashMap<u32, u32>>,
     functions: Vec<UserFunction>,
     total_vars_created: u32,
 }
@@ -62,6 +64,8 @@ impl ValuePool {
             name_to_global_idx: HashMap::new(),
             scope_mappings: vec![Vec::new()],
             scope_global_to_local: vec![HashMap::new()],
+            scope_captures: vec![Vec::new()],
+            scope_capture_map: vec![HashMap::new()],
             functions: Vec::new(),
             total_vars_created: 0,
         }
@@ -78,6 +82,8 @@ impl ValuePool {
             name_to_global_idx: HashMap::with_capacity(capacity / 4),
             scope_mappings: vec![Vec::with_capacity(capacity / 8)],
             scope_global_to_local: vec![HashMap::with_capacity(capacity / 8)],
+            scope_captures: vec![Vec::new()],
+            scope_capture_map: vec![HashMap::new()],
             functions: Vec::with_capacity(capacity / 16),
             total_vars_created: 0,
         }
@@ -189,13 +195,21 @@ impl ValuePool {
     pub fn push_scope(&mut self) {
         self.scope_mappings.push(Vec::new());
         self.scope_global_to_local.push(HashMap::new());
+        self.scope_captures.push(Vec::new());
+        self.scope_capture_map.push(HashMap::new());
     }
 
     pub fn pop_scope(&mut self) {
         if self.scope_mappings.len() > 1 {
             self.scope_mappings.pop();
             self.scope_global_to_local.pop();
+            self.scope_captures.pop();
+            self.scope_capture_map.pop();
         }
+    }
+
+    pub fn take_current_captures(&mut self) -> Vec<(u8, u32)> {
+        self.scope_captures.last_mut().map_or_else(Vec::new, std::mem::take)
     }
 
     pub fn allocate_temp_var(&mut self) -> String {
@@ -236,12 +250,49 @@ impl ValuePool {
         get_bootstrap_global_index(name)
     }
 
-    pub fn get_var_access_opcode(&self, name: &str) -> Option<(u8, u32)> {
-        match self.resolve_var_scope(name) {
-            Some((true, idx)) => Some((opcode::GET_GLOBAL, idx)),
-            Some((false, idx)) => Some((opcode::GET_LOCAL, idx)),
-            None => None,
+    pub fn get_var_access_opcode(&mut self, name: &str) -> Option<(u8, u32)> {
+        let last = self.scope_mappings.len() - 1;
+        if last > 0 {
+            let global_idx = *self.name_to_global_idx.get(name)?;
+            if let Some(&local_idx) = self.scope_global_to_local[last].get(&global_idx) {
+                return Some((opcode::GET_LOCAL, local_idx));
+            }
+            if let Some(&cap_idx) = self.scope_capture_map[last].get(&global_idx) {
+                return Some((opcode::GET_CAPTURE, cap_idx));
+            }
+            // Search enclosing local scopes and propagate captures down to the current scope
+            if let Some((origin_scope, mut source_op, mut source_idx)) = (1..last).rev().find_map(|s| {
+                if let Some(&idx) = self.scope_global_to_local[s].get(&global_idx) {
+                    Some((s, opcode::GET_LOCAL, idx))
+                } else if let Some(&idx) = self.scope_capture_map[s].get(&global_idx) {
+                    Some((s, opcode::GET_CAPTURE, idx))
+                } else {
+                    None
+                }
+            }) {
+                for scope_idx in (origin_scope + 1)..=last {
+                    if let Some(&existing) = self.scope_capture_map[scope_idx].get(&global_idx) {
+                        source_op = opcode::GET_CAPTURE;
+                        source_idx = existing;
+                    } else {
+                        let cap_idx = self.scope_captures[scope_idx].len() as u32;
+                        self.scope_captures[scope_idx].push((source_op, source_idx));
+                        self.scope_capture_map[scope_idx].insert(global_idx, cap_idx);
+                        source_op = opcode::GET_CAPTURE;
+                        source_idx = cap_idx;
+                    }
+                }
+                return Some((source_op, source_idx));
+            }
+            if let Some(&local_idx) = self.scope_global_to_local[0].get(&global_idx) {
+                return Some((opcode::GET_GLOBAL, local_idx + self.get_bootstrap_offset()));
+            }
+            return None;
         }
+
+        let global_idx = *self.name_to_global_idx.get(name)?;
+        let local_idx = *self.scope_global_to_local[0].get(&global_idx)?;
+        Some((opcode::GET_GLOBAL, local_idx + self.get_bootstrap_offset()))
     }
 
     pub fn get_var_assign_opcode(&self, name: &str) -> Option<(u8, u32)> {
@@ -301,28 +352,6 @@ impl ValuePool {
 
     pub fn get_current_scope_depth(&self) -> u32 {
         (self.scope_mappings.len() - 1) as u32
-    }
-
-    pub fn resolve_var_scope_with_level(&self, name: &str) -> Option<(u32, u32)> {
-        let global_idx = *self.name_to_global_idx.get(name)?;
-
-        if self.scope_mappings.len() == 1 {
-            if let Some(&local_idx) = self.scope_global_to_local[0].get(&global_idx) {
-                return Some((0, local_idx));
-            }
-        } else {
-            let last = self.scope_mappings.len() - 1;
-
-            if let Some(&local_idx) = self.scope_global_to_local[last].get(&global_idx) {
-                return Some((last as u32, local_idx));
-            }
-
-            if let Some(&local_idx) = self.scope_global_to_local[0].get(&global_idx) {
-                return Some((0, local_idx));
-            }
-        }
-
-        None
     }
 
     pub fn suggest_variable_name(&self, invalid_name: &str) -> Option<String> {

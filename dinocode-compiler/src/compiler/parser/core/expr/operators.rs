@@ -191,6 +191,8 @@ impl Parser {
                 return Ok(true);
             }
 
+            TT::Function => Self::finish_lambda(ctx, &token, opcode::RETURN_REF),
+
             _ => {
                 let error_type = Parser::get_delimiter_error_message(token.typ);
                 return Err(ParseError::from_token(error_type, &token));
@@ -353,6 +355,10 @@ impl Parser {
         ctx: &mut ParserContext,
         source: &str,
     ) -> Result<usize, ParseError> {
+
+        if token.is_unary && matches!(op, Operator::BitOr | Operator::Or) {
+            return Self::parse_lambda_header(ctx, tokens, i, token);
+        }
 
         if op == Operator::Colon
         && ctx.is_object_depth()

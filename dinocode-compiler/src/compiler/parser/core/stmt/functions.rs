@@ -19,7 +19,7 @@ use dinocode_core::{
     native::registry::is_native_function,
 };
 use crate::{
-    shared::types::{Token, TokenType as TT},
+    shared::types::{Operator, Token, TokenType as TT},
     compiler::parser::{
         errors::{
             ParseError,
@@ -35,18 +35,8 @@ use crate::{
 
 impl Parser {
     pub fn load_function(ctx: &mut ParserContext, name: &str, token: &Token) -> Result<(), ParseError> {
-        if let Some((scope_level, _var_idx)) = ctx.value_pool.resolve_var_scope_with_level(name) {
-            let current_scope_depth = ctx.value_pool.get_current_scope_depth();
-            
-            if scope_level == 0 || scope_level == current_scope_depth {
-                if let Some((access_opcode, var_idx)) = ctx.value_pool.get_var_access_opcode(name) {
-                    ctx.emit(Instruction::new_raw(access_opcode, var_idx).0, Some(token));
-                } else {
-                    return Err(ParseError::from_token(ParseErrorType::FunctionResolutionError("function not found in this scope"), token));
-                }
-            } else {
-                return Err(ParseError::from_token(ParseErrorType::FunctionResolutionError("cannot access function from a parent scope"), token));
-            }
+        if let Some((access_opcode, var_idx)) = ctx.value_pool.get_var_access_opcode(name) {
+            ctx.emit(Instruction::new_raw(access_opcode, var_idx).0, Some(token));
         } else if let Some(native_id) = is_native_function(name) {
             let const_idx = ctx.value_pool.get_or_create_native_fn(native_id);
             ctx.emit(Instruction::new_raw(opcode::LOAD_CONST, const_idx).0, Some(token));
@@ -176,9 +166,101 @@ impl Parser {
             function_id,
             is_global,
             is_method,
+            is_lambda: false,
         });
 
         Ok(j - 1)
+    }
+
+    pub fn parse_lambda_header(
+        ctx: &mut ParserContext,
+        tokens: &[Token],
+        i: usize,
+        token: &Token,
+    ) -> Result<usize, ParseError> {
+        let function_id = ctx.value_pool.register_function_placeholder(false);
+        ctx.value_pool.get_or_create_function(function_id);
+        ctx.value_pool.push_scope();
+
+        let mut param_count = 0;
+        let mut j = i + 1;
+
+        if token.typ != TT::Op(Operator::Or) {
+            loop {
+                let t = tokens.get(j).ok_or_else(|| Self::expected_token_err("|", None, token))?;
+                j += 1;
+                match t.typ {
+                    TT::Op(Operator::BitOr) => break,
+                    TT::Comma => {}
+                    TT::Identifier => {
+                        ctx.value_pool.get_or_create_var_name(&Self::read_ident_value(t)?);
+                        param_count += 1;
+                    }
+                    _ => return Err(ParseError::from_token(
+                        ParseErrorType::UnexpectedToken("unexpected token in lambda parameter list"),
+                        t
+                    )),
+                }
+            }
+        }
+
+        ctx.emit(Instruction::new_raw(opcode::JUMP, 0).0, Some(token));
+
+        ctx.function_def_frames.push(FunctionDefFrame {
+            name: String::new(),
+            start_ip: ctx.instructions.len(),
+            end_ip: 0,
+            param_count,
+            return_count: 1,
+            initial_depth: ctx.depth,
+            function_id,
+            is_global: ctx.depth == 0,
+            is_method: false,
+            is_lambda: true,
+        });
+
+        // Closes an inline body when popped
+        ctx.op_stack.push(Token::delim(TT::Function, token.pos()));
+
+        Ok(j - 1)
+    }
+
+    fn close_function_def(ctx: &mut ParserContext, token: &Token, ret_opcode: u8) -> Option<(FunctionDefFrame, Vec<(u8, u32)>)> {
+        ctx.emit(Instruction::simple_raw(ret_opcode).0, Some(token));
+
+        let f = ctx.function_def_frames.pop()?;
+        let jump_idx = f.start_ip - 1;
+        let target = ctx.instructions.len();
+        ctx.instructions[jump_idx] = Instruction(ctx.instructions[jump_idx]).with_payload(target as u32).0;
+
+        ctx.value_pool.update_function(
+            f.function_id,
+            f.start_ip,
+            target - 1,
+            f.param_count,
+            f.return_count
+        );
+        let captures = ctx.value_pool.take_current_captures();
+        ctx.value_pool.pop_scope();
+
+        Some((f, captures))
+    }
+
+    fn emit_function_value(ctx: &mut ParserContext, function_id: u32, captures: &[(u8, u32)], token: &Token) {
+        let const_idx = ctx.value_pool.get_or_create_function(function_id);
+        ctx.emit(Instruction::new_raw(opcode::LOAD_CONST, const_idx).0, Some(token));
+        if !captures.is_empty() {
+            for &(cap_op, cap_idx) in captures {
+                ctx.emit(Instruction::new_raw(cap_op, cap_idx).0, Some(token));
+            }
+            ctx.emit(Instruction::new_raw(opcode::MAKE_CLOSURE, captures.len() as u32).0, Some(token));
+        }
+    }
+
+    pub fn finish_lambda(ctx: &mut ParserContext, token: &Token, ret_opcode: u8) {
+        if let Some((f, captures)) = Self::close_function_def(ctx, token, ret_opcode) {
+            Self::emit_function_value(ctx, f.function_id, &captures, token);
+        }
     }
 
     pub fn finish_function(ctx: &mut ParserContext, token: &Token) -> Result<bool, ParseError> {
@@ -190,44 +272,20 @@ impl Parser {
             return Ok(false);
         }
 
-        if is_method {
-            ctx.emit(Instruction::simple_raw(opcode::RETURN_SELF).0, Some(token));
-        } else {
-            ctx.emit(Instruction::simple_raw(opcode::RETURN).0, Some(token));
-        }
-
-        let (func_name, function_id) = if let Some(f) = ctx.function_def_frames.last_mut() {
-            let jump_idx = f.start_ip - 1;
-            let target = ctx.instructions.len() as u32;
-            ctx.instructions[jump_idx] = Instruction(ctx.instructions[jump_idx]).with_payload(target).0;
-
-            let end_ip = ctx.instructions.len() - 1;
-
-            ctx.value_pool.update_function(
-                f.function_id,
-                f.start_ip,
-                end_ip,
-                f.param_count,
-                f.return_count
-            );
-
-            (f.name.clone(), f.function_id)
-        } else {
-            (String::new(), 0)
+        let ret_opcode = if is_method { opcode::RETURN_SELF } else { opcode::RETURN };
+        let Some((f, captures)) = Self::close_function_def(ctx, token, ret_opcode) else {
+            return Ok(false);
         };
-
-        ctx.value_pool.pop_scope();
 
         let in_enum = ctx.is_enum_depth();
 
         if in_enum {
-            let key_idx = ctx.value_pool.get_or_create_key(&func_name, true, &mut ctx.memory_manager);
-            let fn_idx = ctx.value_pool.get_or_create_function(function_id);
+            let key_idx = ctx.value_pool.get_or_create_key(&f.name, true, &mut ctx.memory_manager);
+            let fn_idx = ctx.value_pool.get_or_create_function(f.function_id);
             if let Some(ef) = ctx.enum_frames.last_mut() {
                 ef.methods += 1;
                 ef.pending_methods.push((key_idx, fn_idx));
             }
-            ctx.function_def_frames.pop();
             return Ok(true);
         }
 
@@ -237,20 +295,18 @@ impl Parser {
             if let Some(cf) = ctx.class_frames.last_mut() {
                 cf.count += 1;
             }
-            let const_idx = ctx.value_pool.get_or_create_key(&func_name, true, &mut ctx.memory_manager);
+            let const_idx = ctx.value_pool.get_or_create_key(&f.name, true, &mut ctx.memory_manager);
             ctx.emit(Instruction::new_raw(opcode::LOAD_CONST, const_idx).0, Some(token));
+            let fn_idx = ctx.value_pool.get_or_create_function(f.function_id);
+            ctx.emit(Instruction::new_raw(opcode::LOAD_CONST, fn_idx).0, Some(token));
+            return Ok(true);
         }
 
-        let const_idx = ctx.value_pool.get_or_create_function(function_id);
-        ctx.emit(Instruction::new_raw(opcode::LOAD_CONST, const_idx).0, Some(token));
-
-        if !in_class {
-            if !Self::emit_assign(ctx, &func_name, token) {
-                return Err(ParseError::new(ParseErrorType::FunctionResolutionError("Failed to resolve function variable scope after creation"), 1, 1));
-            }
+        Self::emit_function_value(ctx, f.function_id, &captures, token);
+        if !Self::emit_assign(ctx, &f.name, token) {
+            return Err(ParseError::new(ParseErrorType::FunctionResolutionError("Failed to resolve function variable scope after creation"), 1, 1));
         }
 
-        ctx.function_def_frames.pop();
         Ok(true)
     }
 }

@@ -138,6 +138,10 @@ impl<'a> ParserContext<'a> {
         self.logic_frames.last().map_or(false, |f| f.depth == self.depth)
     }
 
+    pub fn is_lambda_depth(&self) -> bool {
+        self.function_def_frames.last().map_or(false, |f| f.is_lambda && f.initial_depth == self.depth)
+    }
+
     pub fn is_class_depth(&self) -> bool {
         self.class_frames.last().map_or(false, |f| self.depth == f.initial_depth + 1)
     }

@@ -72,7 +72,7 @@ impl TokenList {
 
     pub fn push(&mut self, token: Token, ctx: &mut LexerContext) {
         ctx.pending_indent = false;
-        self.handle_virtual_delims(token.is_delimiter(), None, ctx);
+        self.handle_virtual_delims(token.is_delimiter(), token.pos(), ctx);
         ctx.is_continuous = token.is_continuous();
         ctx.is_leading = false;
         self.tokens.push(token);
