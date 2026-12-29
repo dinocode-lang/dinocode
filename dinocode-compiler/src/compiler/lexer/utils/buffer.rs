@@ -361,6 +361,7 @@ pub fn process_op(
             let is_leading = ctx.is_leading;
             let mut is_breaker = false;
             let mut is_unary_allowed = false;
+            let mut set_pending_indent = false;
             
             match op {
                 Operator::Gt if is_leading => {
@@ -453,6 +454,33 @@ pub fn process_op(
                     info.set_may_dot_access();
                 }
 
+                Operator::BitOr | Operator::Or if (op == Operator::BitOr || op_str == "||")
+                   && (is_unary || (ctx.depth > 0 && !ctx.is_continuous && tokens.is_new_line(info.from_line))) => {
+                    /*
+                    * Lambda header
+                    * ------------------------------------------------
+                    * '|' and '||' are binary operators, so in a unary position they
+                    * open a lambda. Inside collections, a newline starts a new
+                    * element before the implicit comma is emitted.
+                    *
+                    * Example:
+                    * |x| x * 2
+                    * || 42         # lambda without parameters
+                    */
+                    is_unary_allowed = true;
+                    ctx.is_unary = true;
+                    if op == Operator::Or {
+                        set_pending_indent = true;
+                    } else {
+                        ctx.in_lambda_params = true;
+                    }
+                }
+
+                Operator::BitOr if ctx.in_lambda_params => {
+                    ctx.in_lambda_params = false;
+                    set_pending_indent = true;
+                }
+
                 _ if ctx.is_artificial_unary() && Operators::is_assign(op) => {
                     /*
                     * Assignment operators in unary context
@@ -483,6 +511,10 @@ pub fn process_op(
                     .with_breaker(is_breaker),
                 ctx
             );
+
+            if set_pending_indent {
+                ctx.pending_indent = true;
+            }
 
             Ok(())
         }

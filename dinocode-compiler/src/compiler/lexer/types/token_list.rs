@@ -31,27 +31,47 @@ impl TokenList {
         pos: Option<(u32, u32, usize)>,
         ctx: &mut LexerContext,
     ) {
-        if !(self.tokens.is_empty() || ctx.is_continuous || is_delimiter) {
-            if ctx.is_leading {
-                if ctx.allow_indent && ctx.current_indent > ctx.indent_counter.get() {
-                    ctx.indent_counter.push(ctx.current_indent);
-                    self.tokens.push(Token::delim(TokenType::Indent, pos));
-                    ctx.stop_indent();
-                } else {
-                    self.tokens.push(Token::end(pos));
-                    while ctx.current_indent < ctx.indent_counter.get() {
-                        ctx.indent_counter.leave();
-                        self.tokens.push(Token::delim(TokenType::Dedent, pos));
-                    }
-                }
-            } else {
-                self.tokens.push(Token::comma(pos));
-            }
-            ctx.discard_break();
+        if self.tokens.is_empty() || ctx.is_continuous {
+            return;
         }
+
+        if is_delimiter {
+            if ctx.is_leading && ctx.is_block_depth() {
+                self.tokens.push(Token::end(pos));
+                while ctx.pop_block_depth() {
+                    ctx.indent_counter.leave();
+                    self.tokens.push(Token::delim(TokenType::Dedent, pos));
+                }
+            }
+            return;
+        }
+
+        if ctx.is_leading {
+            if ctx.allow_indent && ctx.current_indent > ctx.indent_counter.get() {
+                ctx.indent_counter.push(ctx.current_indent);
+                self.tokens.push(Token::delim(TokenType::Indent, pos));
+                ctx.stop_indent();
+                ctx.push_block_depth();
+            } else {
+                self.tokens.push(Token::end(pos));
+                let mut left_block = false;
+                while ctx.current_indent < ctx.indent_counter.get() {
+                    ctx.indent_counter.leave();
+                    self.tokens.push(Token::delim(TokenType::Dedent, pos));
+                    left_block |= ctx.pop_block_depth();
+                }
+                if left_block && !ctx.is_block_depth() {
+                    self.tokens.push(Token::comma(pos));
+                }
+            }
+        } else {
+            self.tokens.push(Token::comma(pos));
+        }
+        ctx.discard_break();
     }
 
     pub fn push(&mut self, token: Token, ctx: &mut LexerContext) {
+        ctx.pending_indent = false;
         self.handle_virtual_delims(token.is_delimiter(), None, ctx);
         ctx.is_continuous = token.is_continuous();
         ctx.is_leading = false;
@@ -72,6 +92,10 @@ impl TokenList {
 
     pub fn last(&self) -> Option<&Token> {
         self.tokens.last()
+    }
+
+    pub fn is_new_line(&self, line: u32) -> bool {
+        self.tokens.last().and_then(|t| t.line) != Some(line)
     }
 
     pub fn get(&self, index: usize) -> Option<&Token> {

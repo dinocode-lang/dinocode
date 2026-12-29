@@ -271,7 +271,7 @@ impl Lexer {
                             }
                             b'\r' => { i += 1; continue; }
                             b'\n' => {
-                                if ctx.depth == 0 && !ctx.is_continuous {
+                                if (ctx.can_lead() && !ctx.is_continuous) || ctx.pending_indent {
                                     if ctx.allow_redirect {
                                         /*
                                         * Literal Block Redirection ('>' Operator)
@@ -299,6 +299,11 @@ impl Lexer {
 
                                         ctx.stop_redirect();
                                     } else {
+                                        if ctx.pending_indent {
+                                            ctx.start_indent();
+                                            ctx.pending_indent = false;
+                                            ctx.is_continuous = false;
+                                        }
                                         ctx.is_leading = true;
                                     }
                                     ctx.current_indent = 0;

@@ -22,6 +22,9 @@ pub struct LexerContext {
     pub is_artificial_break: bool,
     pub allow_indent: bool,
     pub allow_redirect: bool,
+    pub in_lambda_params: bool,
+    pub pending_indent: bool,
+    pub block_depths: Vec<i32>,
     pub indent_counter: Counter,
     pub current_indent: usize,
     pub current_mode: ParseMode,
@@ -38,6 +41,9 @@ impl LexerContext {
             is_artificial_break: false,
             allow_indent: false,
             allow_redirect: false,
+            in_lambda_params: false,
+            pending_indent: false,
+            block_depths: Vec::new(),
             indent_counter: Counter::new(),
             current_indent: 0,
             current_mode: ParseMode::Normal,
@@ -113,5 +119,32 @@ impl LexerContext {
      #[inline(always)]
     pub fn stop_redirect(&mut self) {
         self.allow_redirect = false;
+    }
+
+    #[inline(always)]
+    pub fn can_lead(&self) -> bool {
+        self.depth == 0 || self.is_block_depth()
+    }
+
+    #[inline(always)]
+    pub fn is_block_depth(&self) -> bool {
+        self.block_depths.last() == Some(&self.depth)
+    }
+
+    #[inline(always)]
+    pub fn push_block_depth(&mut self) {
+        if self.depth > 0 {
+            self.block_depths.push(self.depth);
+        }
+    }
+
+    #[inline(always)]
+    pub fn pop_block_depth(&mut self) -> bool {
+        if self.is_block_depth() {
+            self.block_depths.pop();
+            true
+        } else {
+            false
+        }
     }
 }
