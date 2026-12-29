@@ -22,6 +22,7 @@ use dinocode_core::types::opcode_defs::opcode::{
     LOAD_CONST,
     GET_LOCAL,
     GET_GLOBAL,
+    GET_CAPTURE,
     TRUE,
     FALSE,
     NONE,
@@ -55,6 +56,7 @@ use dinocode_core::types::opcode_defs::opcode::{
     SET_LOCAL,
     SET_GLOBAL,
     INPUT,
+    MAKE_CLOSURE,
 };
 
 pub fn get_print_ref() -> Option<DinoRef> {
@@ -65,13 +67,13 @@ pub fn get_print_ref() -> Option<DinoRef> {
 
 fn get_stack_effect(opcode: u8, operand: u32) -> (i32, i32) {
     match opcode {
-        LOAD_CONST | GET_LOCAL | GET_GLOBAL | TRUE | FALSE | NONE => (0, 1),
+        LOAD_CONST | GET_LOCAL | GET_GLOBAL | GET_CAPTURE | TRUE | FALSE | NONE => (0, 1),
         POP => (1, 0),
         ADD | SUB | MUL | DIV | FLOOR_DIV | MOD | POW | EQ | NE | GT | LT | GE | LE | BIT_AND | BIT_OR | BIT_XOR | GET_INDEX | GET_MEMBER | CALL_METHOD | MAKE_RANGE => (2, 1),
         NOT | NEG | BIT_NOT => (1, 1),
         STR_BUILD | MAKE_ARRAY => (operand as i32, 1),
         MAKE_OBJECT => (2 * (operand as i32), 1),
-        CALL => ((operand as i32) + 1, 1),
+        CALL | MAKE_CLOSURE => ((operand as i32) + 1, 1),
         SET_LOCAL | SET_GLOBAL => (1, 0),
         INPUT => (2, 1),
         _ => (0, 0),

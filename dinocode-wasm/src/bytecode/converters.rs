@@ -27,6 +27,7 @@ use dinocode_core::{
             SET_LOCAL,
             GET_GLOBAL,
             SET_GLOBAL,
+            GET_CAPTURE,
             JUMP,
             JUMP_IF,
             JUMP_IF_NOT,
@@ -36,6 +37,7 @@ use dinocode_core::{
             MAKE_OBJECT,
             MAKE_CLASS,
             MAKE_ENUM,
+            MAKE_CLOSURE,
         },
         dinoref::DinoRef,
         UserFunction,
@@ -136,6 +138,12 @@ impl InstructionInfo {
                 s.push(']');
                 s
             }
+            GET_CAPTURE => {
+                s.push_str("capture[");
+                s.push_str(&operand.to_string());
+                s.push(']');
+                s
+            }
             JUMP | JUMP_IF | JUMP_IF_NOT => {
                 s.push_str("-> ");
                 s.push_str(&operand.to_string());
@@ -155,6 +163,11 @@ impl InstructionInfo {
                 let v_count = (operand >> 12) & 0xFFF;
                 let m_count = operand & 0xFFF;
                 format!("variants: {}, methods: {}", v_count, m_count)
+            }
+            MAKE_CLOSURE => {
+                s.push_str("captures: ");
+                s.push_str(&operand.to_string());
+                s
             }
             _ => {
                 if operand > 0 {
