@@ -55,7 +55,7 @@ impl TypeConverter {
             value_type::ARRAY => value.as_array_unchecked().to_display_string(memory),
             value_type::OBJECT => value.as_object_unchecked().to_display_string(memory),
             value_type::ENUM => value.as_enum_unchecked().to_display_string(memory),
-            value_type::FUNCTION => Ok(value.as_function_unchecked().to_display_string()),
+            value_type::FUNCTION => Ok(value.as_function_unchecked().to_display_string(memory)),
             _ => Err(RuntimeError::CannotConvert {
                 from: value.type_name(),
                 to: "output",
@@ -76,7 +76,7 @@ impl TypeConverter {
             value_type::SYMBOL => Ok(Symbol::to_name(value)),
             value_type::ARRAY => Ok(value.as_array_unchecked().to_key_string()),
             value_type::OBJECT => Ok(value.as_object_unchecked().to_key_string()),
-            value_type::FUNCTION => Ok(value.as_function_unchecked().to_key_string()),
+            value_type::FUNCTION => Ok(value.as_function_unchecked().to_key_string(memory)),
             value_type::ENUM => Ok(value.as_enum_unchecked().to_key_string(memory)),
             _ => Err(RuntimeError::CannotConvert {
                 from: value.type_name(),

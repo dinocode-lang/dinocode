@@ -95,8 +95,13 @@ impl MemoryManager {
 
     fn mark_array_children(&mut self, handle: u32) {
         let slot = self.object_pool.get_slot(handle);
-        if slot.kind != value_type::ARRAY && slot.kind != value_type::FUNCTION { return; }
+        let is_function = slot.kind == value_type::FUNCTION;
+        if slot.kind != value_type::ARRAY && !is_function { return; }
+        let proto = slot.proto;
         let (len, ptr) = unsafe { (slot.data.array.count, slot.data.array.elements) };
+        if is_function {
+            self.mark_value(proto);
+        }
         for i in 0..len {
             let elem = unsafe { std::ptr::read(ptr.add(i as usize)) };
             self.mark_value(elem);

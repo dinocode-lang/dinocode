@@ -14,7 +14,10 @@ use crate::{
     errors::{Result, RuntimeError},
     memory::{
         manager::MemoryManager,
-        types::pool_types::{NativeArray, PoolSlot, PoolSlotData},
+        types::{
+            object_types,
+            pool_types::{NativeArray, PoolSlot, PoolSlotData},
+        },
     },
     runtime::context::Runtime,
     native::registry::call_native_function,
@@ -66,19 +69,23 @@ impl FunctionView {
         }
     }
 
-    pub fn new_closure_from_stack(fn_ref: DinoRef, count: usize, memory: &mut MemoryManager) -> Result<DinoRef> {
+    pub fn alloc_fn_slot(
+        fn_ref: DinoRef,
+        subkind: u16,
+        values: &[DinoRef],
+        memory: &mut MemoryManager,
+    ) -> Self {
         memory.record_pool_alloc();
         let handle = memory.object_pool.alloc_slot().expect("Pool full");
-        let depth = memory.stack.depth();
-        let start = depth - count;
+        let count = values.len();
 
         let elements = if count > 0 {
             let layout = Layout::array::<DinoRef>(count).unwrap();
-            let ptr = unsafe { alloc(layout) } as *mut DinoRef;
+            let elements = unsafe { alloc(layout) } as *mut DinoRef;
             unsafe {
-                std::ptr::copy_nonoverlapping(memory.stack.ptr.add(start), ptr, count);
+                std::ptr::copy_nonoverlapping(values.as_ptr(), elements, count);
             }
-            ptr
+            elements
         } else {
             std::ptr::null_mut()
         };
@@ -86,7 +93,7 @@ impl FunctionView {
         let slot = memory.object_pool.get_slot_mut(handle);
         *slot = PoolSlot {
             kind: value_type::FUNCTION,
-            subkind: 0,
+            subkind,
             proto: fn_ref,
             data: PoolSlotData {
                 array: NativeArray {
@@ -97,7 +104,56 @@ impl FunctionView {
             },
         };
 
-        Ok(DinoRef::closure(handle))
+        Self {
+            id: handle,
+            is_native: false,
+            is_closure: true,
+        }
+    }
+
+    pub fn new_closure_from_stack(count: usize, memory: &mut MemoryManager) -> Result<Self> {
+        let depth = memory.stack.depth();
+        let fn_ref = unsafe { memory.stack.get_unchecked(depth - count - 1) };
+        let captures = unsafe { std::slice::from_raw_parts(memory.stack.ptr.add(depth - count), count) };
+        Ok(Self::alloc_fn_slot(fn_ref, object_types::CLOSURE, captures, memory))
+    }
+
+    pub fn new_bound_from_stack(size: usize, memory: &mut MemoryManager) -> Result<Self> {
+        let depth = memory.stack.depth();
+        let start = depth - size;
+        let fn_ref = unsafe { memory.stack.get_unchecked(start) };
+        let bound_args = unsafe { std::slice::from_raw_parts(memory.stack.ptr.add(start + 1), size - 1) };
+        Ok(Self::alloc_fn_slot(fn_ref, object_types::BOUND_FN, bound_args, memory))
+    }
+
+    #[inline(always)]
+    pub fn new_bound_from_slice(fn_ref: DinoRef, bound_args: &[DinoRef], memory: &mut MemoryManager) -> Result<Self> {
+        Ok(Self::alloc_fn_slot(fn_ref, object_types::BOUND_FN, bound_args, memory))
+    }
+
+    fn invoke_bound(handle: u32, args_start: usize, args_count: usize, pop_n: usize, runtime: &mut Runtime) -> Result<DinoRef> {
+        let slot = runtime.memory.object_pool.get_slot(handle);
+        let target = slot.proto;
+        let bound_count = unsafe { slot.data.array.count as usize };
+        let bound_elements = unsafe { slot.data.array.elements };
+
+        let current_size = runtime.memory.stack.depth();
+        let target_size = args_start + args_count + bound_count;
+        if target_size > current_size {
+            runtime.memory.stack.push_n(target_size - current_size, DinoRef::NONE);
+        }
+
+        if bound_count > 0 {
+            unsafe {
+                let args_ptr = runtime.memory.stack.ptr.add(args_start);
+                if args_count > 0 {
+                    std::ptr::copy(args_ptr, args_ptr.add(bound_count), args_count);
+                }
+                std::ptr::copy_nonoverlapping(bound_elements, args_ptr, bound_count);
+            }
+        }
+
+        target.as_function_unchecked().invoke(args_start, bound_count + args_count, pop_n, runtime)
     }
 
     #[inline(always)]
@@ -155,6 +211,9 @@ impl FunctionView {
         } else {
             let (function_id, closure_handle) = if self.is_closure {
                 let slot = runtime.memory.object_pool.get_slot(self.id);
+                if slot.subkind == object_types::BOUND_FN {
+                    return Self::invoke_bound(self.id, args_start, args_count, pop_n, runtime);
+                }
                 (slot.proto.get_function_id(), self.id)
             } else {
                 (self.id, u32::MAX)
@@ -187,21 +246,20 @@ impl FunctionView {
         Ok(res)
     }
 
-    #[inline(always)]
-    pub fn to_display_string(&self) -> String {
-        if self.is_native {
-            format!("[NativeFn:{}]", self.id)
+    pub fn to_display_string(&self, memory: &MemoryManager) -> String {
+        let name = if self.is_closure {
+            let slot = memory.object_pool.get_slot(self.id);
+            if slot.subkind == object_types::BOUND_FN { "BoundFn" } else { "Closure" }
+        } else if self.is_native {
+            "NativeFn"
         } else {
-            format!("[UserFn:{}]", self.id)
-        }
+            "UserFn"
+        };
+        format!("[{}:{}]", name, self.id)
     }
 
     #[inline(always)]
-    pub fn to_key_string(&self) -> String {
-        if self.is_native {
-            format!("[NativeFn:{}]", self.id)
-        } else {
-            format!("[UserFn:{}]", self.id)
-        }
+    pub fn to_key_string(&self, memory: &MemoryManager) -> String {
+        self.to_display_string(memory)
     }
 }

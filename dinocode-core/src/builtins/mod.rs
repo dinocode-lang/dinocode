@@ -5,7 +5,6 @@ pub mod array;
 pub mod string;
 pub mod object;
 pub mod function;
-pub mod bound;
 pub mod range;
 pub mod time;
 pub mod math;
@@ -21,7 +20,6 @@ pub fn init_all() {
     string::init_string();
     object::init_object();
     function::init_function();
-    bound::init_bound_function();
     range::init_range();
     time::init_time();
     math::init_math();

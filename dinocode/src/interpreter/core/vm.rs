@@ -418,12 +418,10 @@ impl VirtualMachine {
 
                 opcode::MAKE_CLOSURE => {
                     let count = payload as usize;
-                    let depth = self.memory.stack.depth();
-                    let fn_ref = unsafe { self.memory.stack.get_unchecked(depth - count - 1) };
-                    let closure = try_vm!(FunctionView::new_closure_from_stack(fn_ref, count, &mut self.memory));
+                    let closure = try_vm!(FunctionView::new_closure_from_stack(count, &mut self.memory));
                     unsafe {
                         self.memory.stack.pop_n_unchecked(count + 1);
-                        self.memory.stack.push_unchecked(closure);
+                        self.memory.stack.push_unchecked(closure.as_ref());
                     }
                 },
 

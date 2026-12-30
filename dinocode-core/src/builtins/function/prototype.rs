@@ -13,7 +13,7 @@ use crate::{
     runtime::context::Runtime,
     types::DinoRef,
     errors::{Result, RuntimeError},
-    builtins::bound::view::BoundFunctionView,
+    builtins::function::view::FunctionView,
 };
 use dinocode_macros::{
     dinoclass,
@@ -36,7 +36,6 @@ impl Function {
         if args_count < 2 {
             return Err(RuntimeError::MissingArgument { func: "bind", expected: 1, got: args_count - 1 });
         }
-        let bound_fn = BoundFunctionView::new_from_stack(args_count, &mut runtime.memory)?;
-        Ok(bound_fn.as_ref())
+        Ok(FunctionView::new_bound_from_stack(args_count, &mut runtime.memory)?.as_ref())
     }
 }

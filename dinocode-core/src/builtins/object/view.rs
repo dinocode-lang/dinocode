@@ -22,7 +22,7 @@ use crate::{
     errors::{Result, RuntimeError},
     utils::{hash::DinoHash, dinojson},
     runtime::context::Runtime,
-    builtins::bound::view::BoundFunctionView,
+    builtins::function::view::FunctionView,
 };
 use std::{
     ptr::{write, write_bytes},
@@ -460,8 +460,7 @@ impl ObjectView {
         }
 
         let value = if flags.is_from_prototype() && value.is_function() && !self.is_class {
-            let bound_fn = BoundFunctionView::new_from_slice(value, &[raw_ref], &mut runtime.memory)?;
-            bound_fn.as_ref()
+            FunctionView::new_bound_from_slice(value, &[raw_ref], &mut runtime.memory)?.as_ref()
         } else {
             value
         };
