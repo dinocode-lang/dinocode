@@ -1,6 +1,6 @@
 use colored::Colorize;
-use dinocode::compiler::parser::types::Bytecode;
 use dinocode_core::{
+    Bytecode,
     utils::opcode::opcode_name,
     types::opcode_defs::opcode::*,
 };
