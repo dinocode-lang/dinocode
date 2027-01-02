@@ -78,9 +78,6 @@ impl From<ParseError> for DinoError<'static> {
             ParseErrorType::MultipleReturnValues => {
                 dino = dino.add_message("multiple return values are not supported", FormatterColor::Default);
             }
-            ParseErrorType::NativePropertyAssignment => {
-                dino = dino.add_message("cannot assign to a native property", FormatterColor::Default);
-            }
             ParseErrorType::MultipleMainFunction => {
                 dino = dino.add_message("multiple 'main' functions defined", FormatterColor::Default)
                     .add_note("only one 'main' function is allowed per program", FormatterColor::Default);
@@ -132,10 +129,6 @@ impl From<ParseError> for DinoError<'static> {
             }
             ParseErrorType::MissingTokenValue => {
                 dino = dino.add_message("token has no value", FormatterColor::Default);
-            }
-            ParseErrorType::InvalidSymbolicName => {
-                dino = dino.add_message("invalid symbolic method name", FormatterColor::Default)
-                    .add_info("symbolic method names: +, -, *, /, %, **, ==, !=, <, <=, >, >=", FormatterColor::Default);
             }
             ParseErrorType::InvalidEnumVariantField { variant } => {
                 dino = dino.add_message("expected field name in enum variant '", FormatterColor::Default)

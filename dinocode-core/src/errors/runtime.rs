@@ -43,14 +43,12 @@ pub enum RuntimeError {
     
     #[error("Index out of bounds")]
     IndexOutOfBounds,
-    #[error("Array index must be numeric")]
-    ArrayIndexNotNumeric,
     #[error("Cannot assign to immutable '{0}'")]
     Immutable(&'static str),
-    #[error("Member access requires an object or array")]
-    MemberAccessNotObject,
     #[error("Value is not iterable: {0:?}")]
     NotIterable(Option<&'static str>),
+    #[error("'{0}' is not indexable")]
+    NotIndexable(&'static str),
     #[error("Attempted to call '{0}' as a function")]
     CallNotFunction(&'static str),
     #[error("Expected instance of '{0}'")]
@@ -61,8 +59,6 @@ pub enum RuntimeError {
     EnumNotConstructor { enum_name: String, variant_name: String },
     #[error("Enum field index out of bounds for '{enum_name}.{variant_name}'")]
     EnumIndexOutOfBounds { enum_name: String, variant_name: String },
-    #[error("Expected iterable for '{0}'")]
-    ExpectedIterable(&'static str),
     #[error("Property '{0}' not found")]
     PropertyNotFound(String),
 
@@ -83,16 +79,12 @@ pub enum RuntimeError {
     RecursionLimitExceeded,
     #[error("Function not found")]
     FunctionNotFound,
-    #[error("Constant index out of bounds")]
-    ConstantIndexOutOfBounds,
     #[error("Invalid type index")]
     InvalidTypeIndex,
     #[error("Internal error: {0}")]
     InternalError(&'static str),
     #[error("Unknown opcode: 0x{0:02X}")]
     UnknownOpCode(u8),
-    #[error("Invalid UTF-8 sequence")]
-    InvalidUTF8,
 }
 
 impl RuntimeError {
@@ -112,14 +104,12 @@ impl RuntimeError {
                     }
                 }
             }
-            RuntimeError::ArrayIndexNotNumeric => {
+            RuntimeError::NotIndexable(t) => {
                 DinoError::new(line, column)
-                    .add_message("array index must be a numeric value", FormatterColor::Default)
-                    .add_note("pass a numerically representable value", FormatterColor::Default)
-            }
-            RuntimeError::MemberAccessNotObject => {
-                DinoError::new(line, column)
-                    .add_message("member access requires an object or array", FormatterColor::Default)
+                    .add_message("'", FormatterColor::Default)
+                    .add_message(t, FormatterColor::WhiteBold)
+                    .add_message("' is not indexable", FormatterColor::Default)
+                    .add_note("index access is only supported on objects, arrays, strings, and enums", FormatterColor::Default)
             }
             RuntimeError::CallNotFunction(t) => {
                 DinoError::new(line, column)
@@ -266,12 +256,6 @@ impl RuntimeError {
                     .add_message("()' invalid argument", FormatterColor::Default)
                     .add_info(message, FormatterColor::Default)
             }
-            RuntimeError::ExpectedIterable(func) => {
-                DinoError::new(line, column)
-                    .add_message("'", FormatterColor::Default)
-                    .add_message(func, FormatterColor::WhiteBold)
-                    .add_message("()' expects an iterable object", FormatterColor::Default)
-            }
             RuntimeError::ValueIsNaN => {
                 DinoError::new(line, column)
                     .add_message("Not a Number (NaN) value detected", FormatterColor::Default)
@@ -314,10 +298,6 @@ impl RuntimeError {
                 DinoError::new(line, column)
                     .add_message("function not found", FormatterColor::Default)
             }
-            RuntimeError::ConstantIndexOutOfBounds => {
-                DinoError::new(line, column)
-                    .add_message("constant index out of bounds", FormatterColor::Default)
-            }
             RuntimeError::InvalidTypeIndex => {
                 DinoError::new(line, column)
                     .add_message("invalid type index", FormatterColor::Default)
@@ -332,10 +312,6 @@ impl RuntimeError {
                 DinoError::new(line, column)
                     .add_message("unknown opcode: 0x", FormatterColor::Default)
                     .add_message_owned(opcode_str, FormatterColor::WhiteBold)
-            }
-            RuntimeError::InvalidUTF8 => {
-                DinoError::new(line, column)
-                    .add_message("invalid UTF-8 sequence", FormatterColor::Default)
             }
         }
     }

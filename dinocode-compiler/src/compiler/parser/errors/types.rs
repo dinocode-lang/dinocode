@@ -26,7 +26,6 @@ pub enum ParseErrorType {
     Custom(String),
 
     MultipleReturnValues,
-    NativePropertyAssignment,
     MultipleMainFunction,
     PrefixIncrementDecrementNotSupported,
     EmptyMatchComparison,
@@ -35,7 +34,6 @@ pub enum ParseErrorType {
     UnknownType { name: String, suggestion: Option<String> },
     MatchCorrespondenceError { expected_values: usize, actual_values: usize },
     MissingTokenValue,
-    InvalidSymbolicName,
     InvalidEnumVariantField { variant: String },
     UnexpectedTokenAfterEnumVariant { variant: String },
     UnexpectedLParenInEnumVariant { variant: String },
